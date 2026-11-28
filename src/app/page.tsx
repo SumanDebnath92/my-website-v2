@@ -2855,8 +2855,11 @@ function useStageController() {
   useMotionValueEvent(scrollY, "change", sync);
 
   useEffect(() => {
-    const hashIndex = STAGES.findIndex((s) => `#${s.id}` === window.location.hash);
-    if (hashIndex > 0) window.scrollTo({ top: hashIndex * window.innerHeight, behavior: "instant" });
+    // Every visit starts on page 1: don't let the browser restore the last scroll position,
+    // and drop any old #section left in the URL from a previous visit.
+    if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    window.scrollTo({ top: 0, behavior: "instant" });
     const onHash = () => {
       const i = STAGES.findIndex((s) => `#${s.id}` === window.location.hash);
       if (i >= 0) window.scrollTo({ top: i * window.innerHeight, behavior: "smooth" });
@@ -2868,11 +2871,6 @@ function useStageController() {
       window.removeEventListener("hashchange", onHash);
     };
   }, [sync]);
-
-  useEffect(() => {
-    const id = STAGES[state.index].id;
-    window.history.replaceState(null, "", state.index === 0 ? window.location.pathname : `#${id}`);
-  }, [state.index]);
 
   return { ...state, progress: scrollYProgress };
 }
