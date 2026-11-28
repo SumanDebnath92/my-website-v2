@@ -1058,6 +1058,17 @@ function makeSprite(color: string) {
  * Right-side visual stage. One particle pool morphs between scenes; a second,
  * fully-cleared canvas draws crisp vector overlays (lines, labels, pulses).
  */
+/**
+ * The portrait waits behind the welcome popups: particles drift as a cloud until every popup on first
+ * load has closed, then swirl in and assemble the photo so the visitor actually sees it happen.
+ */
+const portraitGate = { open: false, listeners: new Set<() => void>() };
+function openPortraitGate() {
+  if (portraitGate.open) return;
+  portraitGate.open = true;
+  portraitGate.listeners.forEach((fn) => fn());
+}
+
 function ParticleStage({ scene }: { scene: Scene }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLCanvasElement>(null);
@@ -1107,7 +1118,8 @@ function ParticleStage({ scene }: { scene: Scene }) {
     const buildFor = (s: Scene): Model => {
       switch (s.kind) {
         case "portrait":
-          return buildPortrait(portrait, w, h, MAX_PTS, false); // centred in the panel / mobile band
+          // centred in the panel / mobile band; held back (empty) until the welcome popups close
+          return buildPortrait(portraitGate.open ? portrait : null, w, h, MAX_PTS, false);
         case "stack":
           return buildStack(MAX_PTS);
         case "flow":
@@ -1160,8 +1172,12 @@ function ParticleStage({ scene }: { scene: Scene }) {
     img.src = "/profile.webp"; // 340px source is plenty for ≤170 sample columns (25 KB instead of 448 KB)
     img.onload = () => {
       portrait = samplePortrait(img, PORTRAIT_COLS);
+      if (sceneRef.current.kind === "portrait" && portraitGate.open) remodel(true);
+    };
+    const onGate = () => {
       if (sceneRef.current.kind === "portrait") remodel(true);
     };
+    portraitGate.listeners.add(onGate);
 
     // Drag-to-rotate for the globe (desktop, where the graphics panel is exposed). After the visitor
     // lets go and stays idle for a moment, the globe eases back to its home orientation.
@@ -2731,6 +2747,7 @@ function ParticleStage({ scene }: { scene: Scene }) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       img.onload = null;
+      portraitGate.listeners.delete(onGate);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointerup", onUp);
@@ -3009,6 +3026,15 @@ export default function Home() {
     setGuideOpen(true);
   }, []);
   const skipGestures = useCallback(() => setGestureIntro(false), []);
+  // Once the welcome popup (and the guide, if they turned gestures on) has closed, build the portrait.
+  const introShown = useRef(false);
+  useEffect(() => {
+    if (gestureIntro) introShown.current = true;
+    else if (introShown.current && !guideOpen) {
+      const id = window.setTimeout(openPortraitGate, 250); // let the popup fade out first
+      return () => window.clearTimeout(id);
+    }
+  }, [gestureIntro, guideOpen]);
   // Brief "Moved to …" flash whenever a gesture navigates.
   const [gestureFlash, setGestureFlash] = useState<GestureConfirm | null>(null);
   useEffect(() => {
