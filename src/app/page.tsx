@@ -5576,9 +5576,19 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
         targets = true;
       };
 
+      // Give the page its input back (taps, swipes, wheel, keys) — as soon as the intro ends, not only on unmount.
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        for (const t of blocked) window.removeEventListener(t, block, { capture: true });
+        window.removeEventListener("pointermove", onPointer);
+        window.removeEventListener("pointerdown", onPointer);
+      };
       const finish = (formed: boolean) => {
         if (finished) return;
         finished = true;
+        release();
         cancelAnimationFrame(raf);
         intro.running = false;
         portraitReveal.on = false;
@@ -5588,6 +5598,7 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
       skipRef.current = () => {
         if (finished || skipping) return;
         skipping = true;
+        release();
         cancelAnimationFrame(raf);
         intro.running = false;
         portraitReveal.on = false;
@@ -5964,9 +5975,7 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
         finished = true;
         intro.running = false;
         portraitReveal.on = false;
-        for (const t of blocked) window.removeEventListener(t, block, { capture: true });
-        window.removeEventListener("pointermove", onPointer);
-        window.removeEventListener("pointerdown", onPointer);
+        release();
         drift.forEach((a) => a.cancel());
       };
     }
