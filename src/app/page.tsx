@@ -5315,10 +5315,9 @@ function MobileGame({
 // fly → hand: like blown sand, the particles drift as a loose cloud toward the photo and, without stopping, pour
 // into it like a mould — one continuous sweep from the chest to the hair.
 const INTRO_T = { name: 0.95, sweep: 3.75, collapse: 4.6, bang: 5.0, word: 5.1, caption: 7.2, fly: 8.95, reveal: 9.15, hand: 11.25, end: 11.7 };
-// Text build — the same move as the face: one soft sand cloud drifts in on a lazy curve (out of the distance) and,
-// still arriving, pours itself into the letters from the bottom up.
-const TEXT_TRAVEL = 1.2;
-const TEXT_POUR_AT = 0.75; // pouring starts this far into the flight (no stop)
+// Text build: the particles stay scattered where they are (the warp stars glide to a stop; the big-bang debris
+// coasts outward and slows), then fly straight into the letters, bottom rows first.
+const TEXT_POUR_AT = 0.75; // the bottom rows set off this long after the text phase starts
 const TEXT_BUILD = 0.8; // bottom of the letters → top
 const INTRO_TRAVEL = 1.2; // the sand cloud drifts from the centre of the screen toward the photo…
 const INTRO_POUR = 0.75; // …and starts pouring into the bottom of the photo this far into the flight (no landing)
@@ -5483,13 +5482,24 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
       const fontsReady = Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 700))]);
       void fontsReady.then(() => {
         if (finished) return;
-        name = sampleText(
-          [
-            { text: "SUMAN", size: nameSize, weight: 700, spacing: nameSize * 0.04, y: H * 0.5 - nameSize * 0.28 },
-            { text: "DEBNATH", size: nameSize * 0.4, weight: 500, spacing: nameSize * 0.12, y: H * 0.5 + nameSize * 0.52 },
-          ],
-          W, H, N, family,
+        // Each line is sampled on its own so the smaller, thinner DEBNATH gets more than its share of particles
+        // by area — sampled together, its strokes were too sparse and the letters looked broken.
+        const nTop = Math.round(N * 0.66);
+        const top = sampleText(
+          [{ text: "SUMAN", size: nameSize, weight: 700, spacing: nameSize * 0.04, y: H * 0.5 - nameSize * 0.3 }],
+          W, H, nTop, family,
         );
+        const bottom = sampleText(
+          [{ text: "DEBNATH", size: nameSize * 0.5, weight: 600, spacing: nameSize * 0.11, y: H * 0.5 + nameSize * 0.58 }],
+          W, H, N - nTop, family,
+        );
+        const cat = (a: Float32Array, b: Float32Array) => {
+          const o = new Float32Array(N);
+          o.set(a);
+          o.set(b, a.length);
+          return o;
+        };
+        name = { tx: cat(top.tx, bottom.tx), ty: cat(top.ty, bottom.ty), tc: cat(top.tc, bottom.tc) };
         word = sampleText(
           [{ text: "PORTFOLIO", size: wordSize, weight: 500, spacing: wordSize * (phone ? 0.18 : 0.32), y: H * 0.5 }],
           W, H, N, family,
@@ -5548,29 +5558,16 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
       window.addEventListener("pointermove", onPointer);
       window.addEventListener("pointerdown", onPointer);
 
-      // The text's sand cloud: where it starts (low-left, far away), where it ends (the text) and its size.
-      const tcloud = { sx: 0, sy: 0, sz: 0, ex: 0, ey: 0, mx: 0, my: 0, rx: 1, ry: 1 };
       const setTargets = (src: { tx: Float32Array; ty: Float32Array; tc: Float32Array }) => {
         tx = src.tx;
         ty = src.ty;
-        let x0 = W, x1 = 0, y0 = H, y1 = 0;
+        let y0 = H, y1 = 0;
         for (let i = 0; i < N; i++) {
           tone[i] = 1 + Math.min(5, Math.floor(src.tc[i] * 6)); // violet → sky across the word
           size[i] = dot;
-          x0 = Math.min(x0, tx[i]);
-          x1 = Math.max(x1, tx[i]);
           y0 = Math.min(y0, ty[i]);
           y1 = Math.max(y1, ty[i]);
-          fR[i] = Math.sqrt(Math.random());
-          fA[i] = Math.random() * Math.PI * 2;
-          fY[i] = rand(-1, 1) * Math.random();
         }
-        const ex = (x0 + x1) / 2, ey = (y0 + y1) / 2;
-        Object.assign(tcloud, {
-          sx: ex - W * 0.22, sy: ey + H * 0.18, sz: F * 2.2,
-          ex, ey, mx: ex - W * 0.05, my: ey + H * 0.22,
-          rx: (x1 - x0) * 0.42, ry: Math.max(30, (y1 - y0) * 0.55),
-        });
         for (let i = 0; i < N; i++) {
           const up = (y1 - ty[i]) / Math.max(1, y1 - y0); // 0 at the bottom of the text → 1 at the top
           delay[i] = TEXT_POUR_AT + up * TEXT_BUILD + Math.random() * 0.03;
@@ -5620,6 +5617,9 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
           phase = 1;
           phaseAt = T;
           setTargets(name);
+          // Carry the warp's speed into the name phase so the stars glide to a stop rather than halt.
+          const warpV = -F * 0.012 * 2.45 * 0.35;
+          for (let i = 0; i < N; i++) vz[i] = warpV;
         }
         if (phase === 1 && T >= INTRO_T.collapse) {
           phase = 2;
@@ -5731,6 +5731,7 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
           const K = phase >= 5 ? 0.05 : 0.024;
           const damp = Math.pow(targets ? 0.85 : phase === 2 ? 0.9 : 0.94, dt);
           const cloudDrag = Math.pow(0.93, dt) / damp; // undoes most of `damp` for grains still in the sand cloud
+          const looseDrag = Math.pow(0.95, dt) / damp; // scattered particles waiting to form the text coast on
           for (let i = 0; i < N; i++) {
             if (targets && pt > delay[i]) {
               // Spring toward the (gently swaying, 3-D) target.
@@ -5756,28 +5757,15 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
                 vy[i] += Math.cos(T * 1.7 + seed[i] * 1.3) * 0.04 * dt;
               }
             } else if (targets && (phase === 1 || phase === 4)) {
-              // In the text's sand cloud: drift in out of the distance on a lazy curve, slowly turning, billowing.
-              const c = tcloud;
-              const lag = Math.pow(seed[i] / 10, 1.6) * 0.5; // the back of the cloud trails, so it streams
-              const u = Math.min(1, Math.max(0, (pt - lag) / (TEXT_TRAVEL - 0.2)));
-              const e = u * u * (3 - 2 * u);
-              const ccx = (1 - e) * (1 - e) * c.sx + 2 * (1 - e) * e * c.mx + e * e * c.ex;
-              const ccy = (1 - e) * (1 - e) * c.sy + 2 * (1 - e) * e * c.my + e * e * c.ey;
-              const ccz = (1 - e) * (1 - e) * c.sz;
-              const spin = fA[i] + pt * 1.6 * (1.4 - fR[i] * 0.6);
-              const wx = ccx + Math.cos(spin) * fR[i] * c.rx;
-              const wy = ccy + fY[i] * c.ry + Math.sin(spin * 2 + seed[i]) * c.ry * 0.3;
-              const wz = ccz + Math.sin(spin) * fR[i] * c.rx * 0.5;
-              const kk = 0.008 + 0.03 * Math.min(1, pt / 0.6);
-              vx[i] += (wx - px[i]) * kk * dt;
-              vy[i] += (wy - py[i]) * kk * dt;
-              vz[i] += (wz - pz[i]) * kk * dt;
+              // Waiting its turn: stay scattered. Coast and slow down gently (the warp stars glide to a stop, the
+              // big-bang debris drifts outward), with a faint drift, while settling onto the screen plane.
               const x = px[i], y = py[i];
-              vx[i] += (Math.sin(y * 0.013 + pt * 2.1 + seed[i]) + Math.sin((x + y) * 0.006 - pt * 1.4)) * 0.3 * dt;
-              vy[i] += (Math.cos(x * 0.012 - pt * 1.7 + seed[i] * 0.7) + Math.cos((x - y) * 0.007 + pt * 1.2)) * 0.25 * dt;
-              vx[i] *= cloudDrag;
-              vy[i] *= cloudDrag;
-              vz[i] *= cloudDrag;
+              vx[i] += Math.sin(y * 0.009 + T * 1.1 + seed[i]) * 0.05 * dt;
+              vy[i] += Math.cos(x * 0.008 - T * 0.9 + seed[i]) * 0.05 * dt;
+              vz[i] += -pz[i] * 0.004 * dt;
+              vx[i] *= looseDrag;
+              vy[i] *= looseDrag;
+              vz[i] *= looseDrag;
             } else if (phase >= 5) {
               // Sand cloud. Grains have no fixed shape: each has a loose place in a churning cloud, pushed around
               // by flowing noise, and the back of the cloud lags behind so it streams like blown sand.
@@ -5819,7 +5807,8 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
               vy[i] += (dy * pull + (dx / d) * 2.4) * dt;
               vz[i] += -pz[i] * 0.06 * dt;
             }
-            if (phase === 1 || phase === 4) {
+            // The pointer can push the letters about only once they have formed (not the cloud while it pours).
+            if ((phase === 1 || phase === 4) && pt > TEXT_POUR_AT + TEXT_BUILD + 0.5) {
               const ddx = px[i] - mouse.x, ddy = py[i] - mouse.y, d2 = ddx * ddx + ddy * ddy;
               if (d2 < 8100 && d2 > 0.01) {
                 const d = Math.sqrt(d2), f = (1 - d / 90) * 2.6;
