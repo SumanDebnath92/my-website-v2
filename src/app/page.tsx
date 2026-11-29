@@ -5381,7 +5381,6 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
   const loaderRef = useRef<HTMLParagraphElement>(null);
   const nebulaRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef(onDone);
-  const skipRef = useRef<() => void>(() => {});
   useEffect(() => {
     doneRef.current = onDone;
   }, [onDone]);
@@ -5391,12 +5390,6 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
     const cv = canvasRef.current, glow = glowRef.current, cap = captionRef.current, loader = loaderRef.current;
     const nebula = nebulaRef.current;
     if (!root || !bg || !fx || !cv || !glow || !cap || !loader || !nebula) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      root.style.display = "none";
-      doneRef.current(false);
-      return;
-    }
-
     intro.running = true;
     // A page opened in a background tab can report a 0×0 window at first: start once it has a size.
     let stopRun = () => {};
@@ -5423,7 +5416,7 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
           { duration: 7000 + k * 2500, direction: "alternate", iterations: Infinity, easing: "ease-in-out" },
         ),
       );
-      let finished = false, skipping = false, raf = 0;
+      let finished = false, raf = 0;
       const W = window.innerWidth, H = window.innerHeight;
       const phone = W < 640, compact = W < 1024;
       const N = phone ? 2200 : compact ? 3200 : 5600;
@@ -5547,10 +5540,8 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
       const block = (e: Event) => {
         if (e.type === "keydown") {
           const k = e as KeyboardEvent;
-          if (k.key === "Escape") skipRef.current();
           if (k.metaKey || k.ctrlKey || k.altKey || !SCROLL_KEYS.includes(k.key)) return;
         }
-        if ((e.target as HTMLElement | null)?.closest?.("[data-intro-skip]")) return;
         e.stopPropagation();
         if (e.cancelable && e.type !== "touchstart") e.preventDefault();
       };
@@ -5596,19 +5587,6 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
         root.style.display = "none";
         doneRef.current(formed);
       };
-      skipRef.current = () => {
-        if (finished || skipping) return;
-        skipping = true;
-        release();
-        cancelAnimationFrame(raf);
-        intro.running = false;
-        portraitReveal.on = false;
-        root.style.transition = "opacity 0.4s ease";
-        root.style.opacity = "0";
-        root.style.pointerEvents = "none";
-        window.setTimeout(() => finish(false), 400);
-      };
-
       const SCRAMBLE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=/<>";
       let targets = false;
       let phase = 0; // 0 warp, 1 name, 2 collapse, 3 bang, 4 word, 5 face, 6 hand-off
@@ -5618,7 +5596,6 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
       let last = t0;
 
       const frame = (now: number) => {
-        if (skipping) return;
         raf = requestAnimationFrame(frame);
         const dt = Math.min(2.5, (now - last) / 16.67);
         last = now;
@@ -5949,6 +5926,7 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
           }
         }
         // Loading counter.
+        // Loading counter.
         loader.textContent = `LOADING PORTFOLIO  ${String(Math.min(100, Math.floor((T / INTRO_T.fly) * 100))).padStart(3, "0")}%`;
 
         // Bloom pass.
@@ -5987,7 +5965,7 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
       ref={rootRef}
       id="opening-intro"
       role="presentation"
-      className="fixed inset-0 z-[80] [html[data-intro=off]_&]:hidden"
+      className="fixed inset-0 z-[80]"
     >
       <div ref={bgRef} className="absolute inset-0 overflow-hidden bg-[#03050a]">
         <div ref={nebulaRef} className="absolute inset-0">
@@ -6010,14 +5988,6 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
           className="absolute bottom-6 left-4 font-mono text-[10px] tracking-[0.25em] whitespace-pre text-white/45 sm:bottom-8 sm:left-6"
         />
       </div>
-      <button
-        type="button"
-        data-intro-skip
-        onClick={() => skipRef.current()}
-        className="absolute right-4 bottom-4 rounded-full border border-white/15 bg-white/5 px-4 py-2 font-mono text-[11px] tracking-widest text-white/60 uppercase transition-colors hover:border-white/30 hover:text-white sm:right-6 sm:bottom-6"
-      >
-        Skip intro
-      </button>
     </div>
   );
 }

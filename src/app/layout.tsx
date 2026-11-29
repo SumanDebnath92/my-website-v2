@@ -33,16 +33,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${plexSans.variable} ${jetbrainsMono.variable} antialiased`}
-      suppressHydrationWarning
     >
       <body>
-        {/* Runs before first paint: skip the opening intro for visitors who prefer reduced motion. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "try{if(matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.dataset.intro='off'}catch(e){}",
-          }}
-        />
         {children}
       </body>
     </html>
