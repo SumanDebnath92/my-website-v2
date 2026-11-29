@@ -741,6 +741,30 @@ function samplePortrait(img: HTMLImageElement, cols: number): PortraitSamples {
 
   const lum = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) lum[i] = (0.3 * data[i * 4] + 0.59 * data[i * 4 + 1] + 0.11 * data[i * 4 + 2]) / 255;
+  // Despeckle the mouth / beard area: a lone light speck inside the dark beard (two sit just under the lower lip)
+  // would otherwise get the full local-contrast boost and turn into one of the brightest dots in the portrait.
+  // Pull such specks (a cell, or a pair of cells, much brighter than everything around them) down to their
+  // surroundings. Limited to this band so the catchlights in the eyes stay.
+  {
+    const src = lum.slice();
+    for (let y = 1; y < H - 1; y++) {
+      const ny = (y + 0.5) / H;
+      if (ny < 0.45 || ny > 0.75) continue;
+      for (let x = 1; x < W - 1; x++) {
+        const l = src[y * W + x];
+        let sum = 0, similar = 0;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const n = src[(y + dy) * W + x + dx];
+            sum += n;
+            if (n > l - 0.12) similar++;
+          }
+        const mean = sum / 8;
+        if (similar <= 2 && l - mean > 0.18) lum[y * W + x] = mean + 0.08;
+      }
+    }
+  }
   const soft = blurGrid(lum, W, H, 4 * (W / 170));
 
   // Pass 1: same cells as the original portrait; relief + roundness adjusted brightness per dot.
@@ -3068,13 +3092,77 @@ export default function Home() {
   const [gesturesOn, setGesturesOn] = useState(false);
   const [targetMode, setTargetMode] = useState(false);
   const [gestureIntro, setGestureIntro] = useState(false);
-  // The gestures popup waits for the opening intro and for the face to finish forming on page 1.
-  const popupTimer = useRef(0);
+  // The gestures popup is not shown on its own: after the intro, the visitor's first attempt to scroll (wheel, swipe or
+  // a scroll key) opens it instead of moving the page, offering "scroll" or "use hand gestures".
+  const [introDone, setIntroDone] = useState(false);
   const onIntroDone = useCallback((formed: boolean) => {
-    if (!formed) openPortraitGate(false); // skipped / no intro: the particles swirl into the face now
-    popupTimer.current = window.setTimeout(() => setGestureIntro(true), formed ? 800 : 2800);
+    if (!formed) openPortraitGate(false); // no intro ran: the particles swirl into the face now
+    setIntroDone(true);
   }, []);
-  useEffect(() => () => window.clearTimeout(popupTimer.current), []);
+  const popupOpenRef = useRef(false);
+  useEffect(() => {
+    popupOpenRef.current = gestureIntro;
+  }, [gestureIntro]);
+  const [popupShown, setPopupShown] = useState(false);
+  useEffect(() => {
+    if (!introDone || popupShown) return;
+    const SCROLL_KEYS = ["ArrowDown", "ArrowUp", "PageDown", "PageUp", " ", "Home", "End"];
+    let touchY0 = 0;
+    let opened = false;
+    let openedAt = 0;
+    const open = () => {
+      if (opened) return;
+      opened = true;
+      openedAt = performance.now();
+      setGestureIntro(true);
+    };
+    // Until the popup has been opened and closed again, scrolling the page is held back (it opens the popup).
+    // Events inside the popup itself pass through, so it can still scroll on small screens.
+    const hold = (e: Event) => {
+      if ((e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return false;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      return true;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) + Math.abs(e.deltaX) < 2) return;
+      if (hold(e)) open();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || !SCROLL_KEYS.includes(e.key)) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(t.tagName))) return;
+      if (hold(e)) open();
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      touchY0 = e.touches[0]?.clientY ?? 0;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!opened && Math.abs((e.touches[0]?.clientY ?? touchY0) - touchY0) < 8) return; // a tap, not a swipe
+      if (hold(e)) open();
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (opened) hold(e); // the swipe that opened the popup must not also change the page as it ends
+    };
+    const opts = { capture: true, passive: false } as const;
+    window.addEventListener("wheel", onWheel, opts);
+    window.addEventListener("keydown", onKey, opts);
+    window.addEventListener("touchstart", onTouchStart, opts);
+    window.addEventListener("touchmove", onTouchMove, opts);
+    window.addEventListener("touchend", onTouchEnd, opts);
+    // Once the popup has opened and been closed again, give scrolling back for good.
+    const watch = window.setInterval(() => {
+      if (opened && performance.now() - openedAt > 600 && !popupOpenRef.current) setPopupShown(true);
+    }, 200);
+    return () => {
+      window.clearInterval(watch);
+      window.removeEventListener("wheel", onWheel, opts);
+      window.removeEventListener("keydown", onKey, opts);
+      window.removeEventListener("touchstart", onTouchStart, opts);
+      window.removeEventListener("touchmove", onTouchMove, opts);
+      window.removeEventListener("touchend", onTouchEnd, opts);
+    };
+  }, [introDone, popupShown]);
   // After "Let's do it": a short animated guide to navigating with the hand.
   const [guideOpen, setGuideOpen] = useState(false);
   const closeGuide = useCallback(() => setGuideOpen(false), []);
