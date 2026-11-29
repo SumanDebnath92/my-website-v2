@@ -3405,6 +3405,7 @@ export default function Home() {
       />
       <GestureIntroModal open={gestureIntro} onAccept={acceptGestures} onSkip={skipGestures} />
       <OpeningIntro onDone={onIntroDone} />
+      <SiteSummary />
       <GestureGuideModal open={guideOpen} onClose={closeGuide} />
       <GestureGameModal open={showGameHint && hintMode === "gesture"} onClose={dismissHint} onPlay={playNow} />
     </>
@@ -5988,6 +5989,71 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
           className="absolute bottom-6 left-4 font-mono text-[10px] tracking-[0.25em] whitespace-pre text-white/45 sm:bottom-8 sm:left-6"
         />
       </div>
+    </div>
+  );
+}
+
+/**
+ * The page shows one section at a time, so only the first section is in the HTML on load. This plain-text summary of
+ * every section (the same words the visitor sees as they scroll) keeps the whole portfolio readable for search engines
+ * and screen readers. Visually hidden.
+ */
+function SiteSummary() {
+  return (
+    <div className="sr-only">
+      <p>
+        {PROFILE.name} — {PROFILE.title}, {PROFILE.specialty}. {PROFILE.totalYears} years in web development. Based in{" "}
+        {PROFILE.location}. {PROFILE.relocation}.
+      </p>
+      <p>{PROFILE.bio}</p>
+      <h2>Highlights</h2>
+      <ul>
+        {STATS.map((s) => (
+          <li key={s.label}>
+            {s.value} {s.label}
+          </li>
+        ))}
+      </ul>
+      <h2>Tech stack</h2>
+      {STACK.map((g) => (
+        <section key={g.title}>
+          <h3>{g.title}</h3>
+          <ul>
+            {g.groups.map((sub) => (
+              <li key={sub.label}>
+                {sub.label}: {sub.items.join(", ")}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <h2>Projects</h2>
+      {PROJECTS.map((p) => (
+        <section key={p.name}>
+          <h3>{p.name}</h3>
+          <p>{p.summary}</p>
+          {p.url && <a href={p.url.href}>{p.url.label}</a>}
+          <p>{p.tags.join(", ")}</p>
+        </section>
+      ))}
+      <h2>Experience</h2>
+      {EXPERIENCE.map((r) => (
+        <section key={r.role + r.company}>
+          <h3>
+            {r.role} — {r.company} ({r.period})
+          </h3>
+          <ul>
+            {r.points.map((pt) => (
+              <li key={pt}>{pt}</li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <h2>Contact</h2>
+      <p>
+        Email <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a> · Phone {CONTACT.phone} ·{" "}
+        <a href={CONTACT.linkedin}>LinkedIn</a> · <a href={CONTACT.github}>GitHub</a>
+      </p>
     </div>
   );
 }

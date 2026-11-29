@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
 import { preload } from "react-dom";
 import "./globals.css";
+import { SITE, SITE_URL } from "./site";
 
 const plexSans = IBM_Plex_Sans({
   variable: "--font-plex-sans",
@@ -16,9 +17,85 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Suman Debnath — Senior Frontend Engineer (React.js & Next.js)",
-  description:
-    "Senior Frontend Engineer with 12+ years in web development, 6+ years in React.js & Next.js and 3+ years full stack with Node.js. Builder of a React Flow workflow automation platform used by 155+ organizations.",
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE.title, template: `%s | ${SITE.name}` },
+  description: SITE.description,
+  keywords: SITE.keywords,
+  applicationName: SITE.shortTitle,
+  authors: [{ name: SITE.name, url: SITE_URL }],
+  creator: SITE.name,
+  publisher: SITE.name,
+  category: "technology",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "profile",
+    url: "/",
+    siteName: SITE.shortTitle,
+    title: SITE.title,
+    description: SITE.description,
+    locale: "en_IN",
+    firstName: "Suman",
+    lastName: "Debnath",
+    username: "SumanDebnath92",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE.title,
+    description: SITE.description,
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
+  },
+  // Paste the code from Google Search Console ("HTML tag" method) into NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION.
+  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
+    : undefined,
+};
+
+/** Structured data: tells Google who this site is about (name, role, location, profiles) and what the site is. */
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": `${SITE_URL}/#person`,
+      name: SITE.name,
+      givenName: "Suman",
+      familyName: "Debnath",
+      jobTitle: SITE.jobTitle,
+      description: SITE.description,
+      url: SITE_URL,
+      image: `${SITE_URL}/profile.png`,
+      email: `mailto:${SITE.email}`,
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: SITE.location.city,
+        addressRegion: SITE.location.region,
+        addressCountry: SITE.location.country,
+      },
+      sameAs: [SITE.linkedin, SITE.github],
+      knowsAbout: SITE.knowsAbout,
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      url: SITE_URL,
+      name: SITE.shortTitle,
+      description: SITE.description,
+      inLanguage: "en",
+      author: { "@id": `${SITE_URL}/#person` },
+    },
+    {
+      "@type": "ProfilePage",
+      "@id": `${SITE_URL}/#profile`,
+      url: SITE_URL,
+      name: SITE.title,
+      mainEntity: { "@id": `${SITE_URL}/#person` },
+      isPartOf: { "@id": `${SITE_URL}/#website` },
+    },
+  ],
 };
 
 export const viewport: Viewport = {
@@ -35,6 +112,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${plexSans.variable} ${jetbrainsMono.variable} antialiased`}
     >
       <body>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c") }}
+        />
         {children}
       </body>
     </html>
