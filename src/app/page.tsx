@@ -1062,12 +1062,15 @@ function makeSprite(color: string) {
  * The portrait waits behind the welcome popups: particles drift as a cloud until every popup on first
  * load has closed, then swirl in and assemble the photo so the visitor actually sees it happen.
  */
-const portraitGate = { open: false, listeners: new Set<() => void>() };
-function openPortraitGate() {
+const portraitGate = { open: false, listeners: new Set<(instant: boolean) => void>() };
+/** `instant`: the opening intro already flew its particles onto the face, so place the portrait formed. */
+function openPortraitGate(instant = false) {
   if (portraitGate.open) return;
   portraitGate.open = true;
-  portraitGate.listeners.forEach((fn) => fn());
+  portraitGate.listeners.forEach((fn) => fn(instant));
 }
+/** True while the full-screen opening intro plays; the page's own particles hold still underneath it. */
+const intro = { running: false };
 
 function ParticleStage({ scene }: { scene: Scene }) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -1174,8 +1177,20 @@ function ParticleStage({ scene }: { scene: Scene }) {
       portrait = samplePortrait(img, PORTRAIT_COLS);
       if (sceneRef.current.kind === "portrait" && portraitGate.open) remodel(true);
     };
-    const onGate = () => {
-      if (sceneRef.current.kind === "portrait") remodel(true);
+    const onGate = (instant: boolean) => {
+      if (sceneRef.current.kind !== "portrait") return;
+      remodel(true);
+      if (instant && !still && model.count) {
+        // The intro's particles have just landed on the face: start formed, no swirl.
+        for (let i = 0; i < model.count; i++) {
+          px[i] = model.x[i];
+          py[i] = model.y[i];
+          vx[i] = 0;
+          vy[i] = 0;
+        }
+        energy = 0;
+        blend = 1;
+      }
     };
     portraitGate.listeners.add(onGate);
 
@@ -2528,7 +2543,7 @@ function ParticleStage({ scene }: { scene: Scene }) {
       if (compact && !handAim.active && now - last < 28) return;
       // Phones: pause while the text panel is being swipe-scrolled — both run on the same thread, and the
       // scroll should win. The settled particles barely move, so the pause isn't noticeable.
-      if (compact && (touchScroll.active || now < uiBusy.until)) {
+      if (intro.running || (compact && (touchScroll.active || now < uiBusy.until))) {
         last = now;
         return;
       }
@@ -2710,6 +2725,30 @@ function ParticleStage({ scene }: { scene: Scene }) {
           }
         }
         if (cur >= 0) ctx.fill();
+        // A click sends a wave through the portrait; a light sparkle rides along its ring.
+        if (!still) {
+          let lit = false;
+          for (const rp of ripples) {
+            if (rp.k < 1) continue; // click waves only, not the small hover ripples
+            const age = (nowMs - rp.t0) / 1000;
+            if (age <= 0 || age > 1.1) continue;
+            const R = age * 420, life = 1 - age / 1.1;
+            if (!lit) {
+              ctx.globalCompositeOperation = "lighter";
+              ctx.fillStyle = "#f0f9ff";
+              lit = true;
+            }
+            for (let i = 0; i < m.count; i++) {
+              const dx = px[i] - rp.x, dy = py[i] - rp.y;
+              const d = Math.abs(Math.sqrt(dx * dx + dy * dy) - R);
+              if (d > 22 || Math.random() > 0.42 * Math.sqrt(life) * (1 - d / 22)) continue;
+              const r = 1.6 + Math.random() * 2.2;
+              ctx.globalAlpha = (0.6 + Math.random() * 0.4) * Math.sqrt(life);
+              ctx.fillRect(px[i] - r / 2, py[i] - r / 2, r, r);
+            }
+          }
+          if (lit) ctx.globalCompositeOperation = "source-over";
+        }
       } else {
         for (let b = 0; b < PALETTE.length; b++) {
           ctx.fillStyle = PALETTE[b];
@@ -2758,7 +2797,7 @@ function ParticleStage({ scene }: { scene: Scene }) {
   }, [reduce]);
 
   return (
-    <div ref={wrapRef} className="absolute inset-0">
+    <div ref={wrapRef} data-particle-stage className="absolute inset-0">
       <canvas ref={baseRef} aria-hidden className="absolute inset-0 h-full w-full" />
       <canvas
         ref={overlayRef}
@@ -3013,10 +3052,13 @@ export default function Home() {
   const [gesturesOn, setGesturesOn] = useState(false);
   const [targetMode, setTargetMode] = useState(false);
   const [gestureIntro, setGestureIntro] = useState(false);
-  useEffect(() => {
-    const id = window.setTimeout(() => setGestureIntro(true), 900);
-    return () => window.clearTimeout(id);
+  // The gestures popup waits for the opening intro and for the face to finish forming on page 1.
+  const popupTimer = useRef(0);
+  const onIntroDone = useCallback((formed: boolean) => {
+    if (!formed) openPortraitGate(false); // skipped / no intro: the particles swirl into the face now
+    popupTimer.current = window.setTimeout(() => setGestureIntro(true), formed ? 800 : 2800);
   }, []);
+  useEffect(() => () => window.clearTimeout(popupTimer.current), []);
   // After "Let's do it": a short animated guide to navigating with the hand.
   const [guideOpen, setGuideOpen] = useState(false);
   const closeGuide = useCallback(() => setGuideOpen(false), []);
@@ -3026,15 +3068,6 @@ export default function Home() {
     setGuideOpen(true);
   }, []);
   const skipGestures = useCallback(() => setGestureIntro(false), []);
-  // Once the welcome popup (and the guide, if they turned gestures on) has closed, build the portrait.
-  const introShown = useRef(false);
-  useEffect(() => {
-    if (gestureIntro) introShown.current = true;
-    else if (introShown.current && !guideOpen) {
-      const id = window.setTimeout(openPortraitGate, 250); // let the popup fade out first
-      return () => window.clearTimeout(id);
-    }
-  }, [gestureIntro, guideOpen]);
   // Brief "Moved to …" flash whenever a gesture navigates.
   const [gestureFlash, setGestureFlash] = useState<GestureConfirm | null>(null);
   useEffect(() => {
@@ -3355,6 +3388,7 @@ export default function Home() {
         onHowTo={replayHint}
       />
       <GestureIntroModal open={gestureIntro} onAccept={acceptGestures} onSkip={skipGestures} />
+      <OpeningIntro onDone={onIntroDone} />
       <GestureGuideModal open={guideOpen} onClose={closeGuide} />
       <GestureGameModal open={showGameHint && hintMode === "gesture"} onClose={dismissHint} onPlay={playNow} />
     </>
@@ -5249,6 +5283,712 @@ function MobileGame({
 }
 
 /** First-visit invitation to try hand-gesture navigation. */
+/*
+ * Opening intro — one continuous particle shot on every page load (Canvas 2D, no libraries):
+ *   warp      stars stream past the camera (hyperspace), steered by the pointer
+ *   name      the streaks brake and fly in from the depth into SUMAN / DEBNATH, swaying in 3-D; a light beam sweeps across
+ *   collapse  the name is sucked into a spinning, brightening singularity…
+ *   big bang  …a flash, a camera shake and two shockwaves blow it outward
+ *   word      the debris locks into PORTFOLIO while a subtitle decodes underneath
+ *   face      the grains drift like blown sand toward the photo as the page fades in and, still in flight, pour into
+ *             it from the bottom up in one sweep, then hand over to the page's portrait
+ * Fast particles draw as motion streaks; a tiny copy of each frame stretched behind it gives a cheap bloom.
+ * (Name and PORTFOLIO write on left → right and glitter once settled.)
+ */
+// Seconds. The name and PORTFOLIO each stay up ~1.5 s after they finish writing on, so they can be read.
+// fly → hand: like blown sand, the particles drift as a loose cloud toward the photo and, without stopping, pour
+// into it like a mould — one continuous sweep from the chest to the hair.
+const INTRO_T = { name: 0.95, sweep: 3.75, collapse: 4.6, bang: 5.0, word: 5.1, caption: 7.2, fly: 8.95, reveal: 9.15, hand: 11.65, end: 12.1 };
+// Text build — the same move as the face: one soft sand cloud drifts in on a lazy curve (out of the distance) and,
+// still arriving, pours itself into the letters from the bottom up.
+const TEXT_TRAVEL = 1.2;
+const TEXT_POUR_AT = 0.75; // pouring starts this far into the flight (no stop)
+const TEXT_BUILD = 0.8; // bottom of the letters → top
+const INTRO_TRAVEL = 1.2; // the sand cloud drifts from the centre of the screen toward the photo…
+const INTRO_POUR = 0.75; // …and starts pouring into the bottom of the photo this far into the flight (no landing)
+const INTRO_BUILD = 1.15; // the fill line sweeps from the bottom of the photo to the top
+const INTRO_CAPTION = "SENIOR FRONTEND ENGINEER · REACT · NEXT.JS";
+
+type IntroText = { text: string; size: number; weight: number; spacing: number; y: number };
+
+/** Sample N random points (with a colour position 0..1 across the text) from text drawn on a hidden canvas. */
+function sampleText(lines: IntroText[], W: number, H: number, n: number, family: string) {
+  const c = document.createElement("canvas");
+  c.width = Math.ceil(W);
+  c.height = Math.ceil(H);
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  g.fillStyle = "#fff";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  for (const l of lines) {
+    g.font = `${l.weight} ${l.size}px ${family}`;
+    (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${l.spacing}px`;
+    // letterSpacing adds trailing space after the last letter; nudge right by half of it to stay centred.
+    g.fillText(l.text, W / 2 + l.spacing / 2, l.y);
+  }
+  const data = g.getImageData(0, 0, c.width, c.height).data;
+  const ink = (x: number, y: number) => data[(Math.round(y) * c.width + Math.round(x)) * 4 + 3] > 140;
+  // Even coverage: pick a grid spacing that gives about one grid point per particle, so every part of every
+  // letter gets its share (random picks left thin patches that looked like breaks in the text).
+  let filled = 0;
+  for (let i = 3; i < data.length; i += 4 * 2) if (data[i] > 140) filled++;
+  const step = Math.max(1.2, Math.sqrt((filled * 2) / Math.max(1, n)));
+  const xs: number[] = [], ys: number[] = [];
+  let minX = W, maxX = 0;
+  for (let y = step / 2; y < c.height; y += step)
+    for (let x = step / 2; x < c.width; x += step)
+      if (ink(x, y)) {
+        xs.push(x);
+        ys.push(y);
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
+  const tx = new Float32Array(n), ty = new Float32Array(n), tc = new Float32Array(n);
+  const k = xs.length;
+  for (let i = 0; i < n; i++) {
+    // Spread the particles evenly over the grid points (wrapping round if there are more particles than points).
+    const j = k ? Math.floor(((i % Math.max(1, k)) + (i >= k ? 0.5 : 0)) * (k >= n ? k / n : 1)) % k : 0;
+    tx[i] = k ? xs[j] + rand(-step * 0.45, step * 0.45) : W / 2;
+    ty[i] = k ? ys[j] + rand(-step * 0.45, step * 0.45) : H / 2;
+    tc[i] = k ? (xs[j] - minX) / Math.max(1, maxX - minX) : 0.5;
+  }
+  return { tx, ty, tc };
+}
+
+function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const bgRef = useRef<HTMLDivElement>(null);
+  const fxRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const glowRef = useRef<HTMLCanvasElement>(null);
+  const captionRef = useRef<HTMLParagraphElement>(null);
+  const loaderRef = useRef<HTMLParagraphElement>(null);
+  const nebulaRef = useRef<HTMLDivElement>(null);
+  const doneRef = useRef(onDone);
+  const skipRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    doneRef.current = onDone;
+  }, [onDone]);
+
+  useEffect(() => {
+    const root = rootRef.current, bg = bgRef.current, fx = fxRef.current;
+    const cv = canvasRef.current, glow = glowRef.current, cap = captionRef.current, loader = loaderRef.current;
+    const nebula = nebulaRef.current;
+    if (!root || !bg || !fx || !cv || !glow || !cap || !loader || !nebula) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      root.style.display = "none";
+      doneRef.current(false);
+      return;
+    }
+
+    intro.running = true;
+    // A page opened in a background tab can report a 0×0 window at first: start once it has a size.
+    let stopRun = () => {};
+    let waitRaf = 0;
+    const whenSized = () => {
+      if (window.innerWidth > 10 && window.innerHeight > 10) stopRun = run(root, bg, fx, cv, glow, cap, loader, nebula);
+      else waitRaf = requestAnimationFrame(whenSized);
+    };
+    whenSized();
+    return () => {
+      cancelAnimationFrame(waitRaf);
+      stopRun();
+      intro.running = false;
+    };
+
+    function run(
+      root: HTMLDivElement, bg: HTMLDivElement, fx: HTMLDivElement, cv: HTMLCanvasElement, glow: HTMLCanvasElement,
+      cap: HTMLParagraphElement, loader: HTMLParagraphElement, nebula: HTMLDivElement,
+    ) {
+      // Slow-drifting colour clouds behind everything (transform-only animations, no blur).
+      const drift = Array.from(nebula.children, (el, k) =>
+        (el as HTMLElement).animate(
+          [{ transform: "translate(-6%, -4%) scale(1)" }, { transform: `translate(${k ? -2 : 6}%, ${k ? 6 : 3}%) scale(1.15)` }],
+          { duration: 7000 + k * 2500, direction: "alternate", iterations: Infinity, easing: "ease-in-out" },
+        ),
+      );
+      let finished = false, skipping = false, raf = 0;
+      const W = window.innerWidth, H = window.innerHeight;
+      const phone = W < 640, compact = W < 1024;
+      const N = phone ? 2200 : compact ? 3200 : 5600;
+      const dpr = Math.min(window.devicePixelRatio || 1, phone ? 1.25 : 1.5);
+      cv.width = Math.round(W * dpr);
+      cv.height = Math.round(H * dpr);
+      const ctx = cv.getContext("2d")!;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Bloom: each frame is copied into a tiny canvas that CSS stretches back to full size — a soft glow for free.
+      const GS = phone ? 5 : 6;
+      glow.width = Math.ceil(W / GS);
+      glow.height = Math.ceil(H / GS);
+      const gctx = glow.getContext("2d")!;
+      gctx.imageSmoothingEnabled = true;
+
+      const F = Math.max(W, H) * 0.9; // camera focal length (px)
+      const cx = W / 2, cy = H / 2;
+      const px = new Float32Array(N), py = new Float32Array(N), pz = new Float32Array(N);
+      const vx = new Float32Array(N), vy = new Float32Array(N), vz = new Float32Array(N);
+      const sx = new Float32Array(N), sy = new Float32Array(N); // last frame's screen position (for streaks)
+      const delay = new Float32Array(N), seed = new Float32Array(N);
+      const fR = new Float32Array(N), fA = new Float32Array(N), fY = new Float32Array(N); // place in the sand cloud
+      let tx: Float32Array = new Float32Array(N), ty: Float32Array = new Float32Array(N);
+      const tone = new Uint8Array(N), size = new Float32Array(N);
+      const dot = phone ? 1.5 : 1.8;
+      for (let i = 0; i < N; i++) {
+        // Warp tunnel: stars spread around the view axis at every depth.
+        const a = Math.random() * Math.PI * 2, r = Math.max(W, H) * rand(0.08, 0.85);
+        px[i] = cx + Math.cos(a) * r;
+        py[i] = cy + Math.sin(a) * r;
+        pz[i] = rand(0.2, 5) * F;
+        sx[i] = NaN;
+        delay[i] = Math.random();
+        seed[i] = Math.random() * 10;
+        tone[i] = 2 + ((Math.random() * 6) | 0); // violet … pale sky
+        size[i] = dot;
+      }
+
+      // Draw order grouped by colour, so each colour is one path.
+      const order = new Uint32Array(N);
+      let starts: number[] = [];
+      const bucket = () => {
+        const count = new Array(PALETTE.length + 1).fill(0);
+        for (let i = 0; i < N; i++) count[tone[i] + 1]++;
+        for (let b = 1; b <= PALETTE.length; b++) count[b] += count[b - 1];
+        starts = count.slice();
+        const pos = count.slice();
+        for (let i = 0; i < N; i++) order[pos[tone[i]]++] = i;
+      };
+      bucket();
+
+      const family = getComputedStyle(document.documentElement).getPropertyValue("--font-plex-sans").trim() || "sans-serif";
+      const nameSize = Math.min(W * (phone ? 0.25 : 0.2), H * 0.24);
+      const wordSize = Math.min(W * (phone ? 0.11 : 0.085), H * 0.15);
+      let name: ReturnType<typeof sampleText> | null = null;
+      let word: ReturnType<typeof sampleText> | null = null;
+      const fontsReady = Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 700))]);
+      void fontsReady.then(() => {
+        if (finished) return;
+        name = sampleText(
+          [
+            { text: "SUMAN", size: nameSize, weight: 700, spacing: nameSize * 0.04, y: H * 0.5 - nameSize * 0.28 },
+            { text: "DEBNATH", size: nameSize * 0.4, weight: 500, spacing: nameSize * 0.12, y: H * 0.5 + nameSize * 0.52 },
+          ],
+          W, H, N, family,
+        );
+        word = sampleText(
+          [{ text: "PORTFOLIO", size: wordSize, weight: 500, spacing: wordSize * (phone ? 0.18 : 0.32), y: H * 0.5 }],
+          W, H, N, family,
+        );
+      });
+      cap.style.top = `${H * 0.5 + wordSize * 0.95}px`;
+
+      // The face: the same samples the page uses, mapped into the photo spot on page 1.
+      let face: { x: Float32Array; y: Float32Array; tone: Uint8Array; a: Float32Array; s: Float32Array } | null = null;
+      let faceBox = { x: 0, y: 0, w: 0, h: 0 };
+      const img = new Image();
+      img.decoding = "async";
+      img.src = "/profile.webp";
+      img.onload = () => {
+        if (finished) return;
+        const cols = W < 640 ? 100 : compact ? 120 : 170; // keep in sync with ParticleStage's PORTRAIT_COLS
+        const samples = samplePortrait(img, cols);
+        const r = document.querySelector<HTMLElement>("[data-particle-stage]")?.getBoundingClientRect();
+        if (!r || r.width < 10 || r.height < 10) return;
+        const m = buildPortrait(samples, r.width, r.height, 1e6, false);
+        if (!m.count) return;
+        faceBox = { x: r.left, y: r.top, w: r.width, h: r.height };
+        face = { x: new Float32Array(N), y: new Float32Array(N), tone: new Uint8Array(N), a: new Float32Array(N), s: new Float32Array(N) };
+        for (let i = 0; i < N; i++) {
+          const j = Math.floor(Math.random() * m.count);
+          face.x[i] = r.left + m.x[j];
+          face.y[i] = r.top + m.y[j];
+          face.tone[i] = m.tone[j];
+          face.a[i] = m.alpha[j];
+          face.s[i] = m.size[j];
+        }
+      };
+
+      const mouse = { x: -1e4, y: -1e4, nx: 0, ny: 0, tx: 0, ty: 0 };
+      const onPointer = (e: PointerEvent) => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+        mouse.tx = (e.clientX / W - 0.5) * 2;
+        mouse.ty = (e.clientY / H - 0.5) * 2;
+      };
+      // The page underneath must not scroll or change pages while the intro plays.
+      // Browser shortcuts (⌘R, ⌘⇧R, ⌘L…) always pass through.
+      const SCROLL_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "PageDown", "PageUp", "Home", "End", " "];
+      const block = (e: Event) => {
+        if (e.type === "keydown") {
+          const k = e as KeyboardEvent;
+          if (k.key === "Escape") skipRef.current();
+          if (k.metaKey || k.ctrlKey || k.altKey || !SCROLL_KEYS.includes(k.key)) return;
+        }
+        if ((e.target as HTMLElement | null)?.closest?.("[data-intro-skip]")) return;
+        e.stopPropagation();
+        if (e.cancelable && e.type !== "touchstart") e.preventDefault();
+      };
+      const blocked = ["wheel", "touchstart", "touchmove", "touchend", "keydown"] as const;
+      for (const t of blocked) window.addEventListener(t, block, { capture: true, passive: false });
+      window.addEventListener("pointermove", onPointer);
+      window.addEventListener("pointerdown", onPointer);
+
+      // The text's sand cloud: where it starts (low-left, far away), where it ends (the text) and its size.
+      const tcloud = { sx: 0, sy: 0, sz: 0, ex: 0, ey: 0, mx: 0, my: 0, rx: 1, ry: 1 };
+      const setTargets = (src: { tx: Float32Array; ty: Float32Array; tc: Float32Array }) => {
+        tx = src.tx;
+        ty = src.ty;
+        let x0 = W, x1 = 0, y0 = H, y1 = 0;
+        for (let i = 0; i < N; i++) {
+          tone[i] = 1 + Math.min(5, Math.floor(src.tc[i] * 6)); // violet → sky across the word
+          size[i] = dot;
+          x0 = Math.min(x0, tx[i]);
+          x1 = Math.max(x1, tx[i]);
+          y0 = Math.min(y0, ty[i]);
+          y1 = Math.max(y1, ty[i]);
+          fR[i] = Math.sqrt(Math.random());
+          fA[i] = Math.random() * Math.PI * 2;
+          fY[i] = rand(-1, 1) * Math.random();
+        }
+        const ex = (x0 + x1) / 2, ey = (y0 + y1) / 2;
+        Object.assign(tcloud, {
+          sx: ex - W * 0.22, sy: ey + H * 0.18, sz: F * 2.2,
+          ex, ey, mx: ex - W * 0.05, my: ey + H * 0.22,
+          rx: (x1 - x0) * 0.42, ry: Math.max(30, (y1 - y0) * 0.55),
+        });
+        for (let i = 0; i < N; i++) {
+          const up = (y1 - ty[i]) / Math.max(1, y1 - y0); // 0 at the bottom of the text → 1 at the top
+          delay[i] = TEXT_POUR_AT + up * TEXT_BUILD + Math.random() * 0.03;
+        }
+        bucket();
+        targets = true;
+      };
+
+      const finish = (formed: boolean) => {
+        if (finished) return;
+        finished = true;
+        cancelAnimationFrame(raf);
+        intro.running = false;
+        root.style.display = "none";
+        doneRef.current(formed);
+      };
+      skipRef.current = () => {
+        if (finished || skipping) return;
+        skipping = true;
+        cancelAnimationFrame(raf);
+        intro.running = false;
+        root.style.transition = "opacity 0.4s ease";
+        root.style.opacity = "0";
+        root.style.pointerEvents = "none";
+        window.setTimeout(() => finish(false), 400);
+      };
+
+      const SCRAMBLE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=/<>";
+      let targets = false;
+      let phase = 0; // 0 warp, 1 name, 2 collapse, 3 bang, 4 word, 5 face, 6 hand-off
+      let phaseAt = 0, bangAt = -1, flyAt = 0, handAt = 0;
+      let alphaFace = false;
+      const t0 = performance.now();
+      let last = t0;
+
+      const frame = (now: number) => {
+        if (skipping) return;
+        raf = requestAnimationFrame(frame);
+        const dt = Math.min(2.5, (now - last) / 16.67);
+        last = now;
+        const T = (now - t0) / 1000;
+
+        // ---- timeline ----
+        if (phase === 0 && T >= INTRO_T.name && name) {
+          phase = 1;
+          phaseAt = T;
+          setTargets(name);
+        }
+        if (phase === 1 && T >= INTRO_T.collapse) {
+          phase = 2;
+          phaseAt = T;
+          targets = false;
+        }
+        if (phase === 2 && T >= INTRO_T.bang) {
+          phase = 3;
+          bangAt = T;
+          nebula.animate([{ opacity: 1, filter: "brightness(2.2)" }, { opacity: 1, filter: "brightness(1)" }], { duration: 900, easing: "ease-out" });
+          const boost = phone ? 0.65 : 1;
+          for (let i = 0; i < N; i++) {
+            const a = Math.random() * Math.PI * 2, sp = (4 + Math.pow(Math.random(), 2) * 34) * boost;
+            vx[i] = Math.cos(a) * sp;
+            vy[i] = Math.sin(a) * sp;
+            vz[i] = rand(-60, 40);
+          }
+        }
+        if (phase === 3 && T >= INTRO_T.word && word) {
+          phase = 4;
+          phaseAt = T;
+          setTargets(word);
+        }
+        if (phase === 4 && T >= INTRO_T.fly) {
+          if (!face) {
+            if (T >= INTRO_T.fly + 2) finish(false); // photo never loaded: let the page take over
+          } else {
+            phase = 5;
+            phaseAt = flyAt = T;
+            tx = face.x;
+            ty = face.y;
+            for (let i = 0; i < N; i++) {
+              tone[i] = face.tone[i];
+              size[i] = face.s[i] * 1.7725; // same area as the page's round dots
+              fR[i] = Math.sqrt(Math.random());
+              fA[i] = Math.random() * Math.PI * 2;
+              fY[i] = rand(-1, 1) * Math.random();
+              // The fill line rises steadily: a grain leaves the cloud just as the line reaches its row.
+              const ny = (face.y[i] - faceBox.y) / faceBox.h;
+              delay[i] = INTRO_POUR + (1 - ny) * INTRO_BUILD + Math.random() * 0.03;
+            }
+            bucket();
+            alphaFace = true;
+            targets = true;
+          }
+        }
+        if (phase === 5) {
+          const k = (T - flyAt - (INTRO_T.reveal - INTRO_T.fly)) / 0.85;
+          const o = Math.max(0, Math.min(1, 1 - k));
+          bg.style.opacity = String(o);
+          glow.style.opacity = String(0.9 * o);
+          if (T - flyAt >= INTRO_T.hand - INTRO_T.fly) {
+            phase = 6;
+            handAt = T;
+            intro.running = false;
+            openPortraitGate(true); // the page's portrait appears formed exactly under these dots
+          }
+        }
+        if (phase === 6) {
+          const k = (T - handAt) / (INTRO_T.end - INTRO_T.hand);
+          fx.style.opacity = String(Math.max(0, 1 - k));
+          if (k >= 1) {
+            finish(true);
+            return;
+          }
+        }
+
+        // ---- camera ----
+        mouse.nx += (mouse.tx - mouse.nx) * 0.05 * dt;
+        mouse.ny += (mouse.ty - mouse.ny) * 0.05 * dt;
+        const vpx = cx - mouse.nx * W * 0.04, vpy = cy - mouse.ny * H * 0.04; // vanishing point follows the pointer
+        const yaw = phase === 1 || phase === 4 ? Math.sin(T * 0.9) * 0.16 + mouse.nx * 0.25 : 0;
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const pitch = phase === 1 || phase === 4 ? mouse.ny * -0.2 : 0;
+        // Shake for a moment after the big bang.
+        if (bangAt >= 0 && T - bangAt < 0.4) {
+          const s = (1 - (T - bangAt) / 0.4) * (phone ? 5 : 9);
+          fx.style.transform = `translate(${rand(-s, s)}px, ${rand(-s, s)}px)`;
+        } else if (fx.style.transform) fx.style.transform = "";
+
+        // ---- physics ----
+        const pt = T - phaseAt;
+        if (phase === 0) {
+          // Warp: accelerate toward the camera; stars that pass it loop back to the far end.
+          const speed = F * 0.012 * (0.25 + Math.min(1, T / 0.7) * 2.2);
+          for (let i = 0; i < N; i++) {
+            pz[i] -= speed * dt;
+            if (pz[i] < -F * 0.8) {
+              pz[i] += 5 * F;
+              sx[i] = NaN;
+            }
+          }
+        } else {
+          const K = phase >= 5 ? 0.05 : 0.024;
+          const damp = Math.pow(targets ? 0.85 : phase === 2 ? 0.9 : 0.94, dt);
+          const cloudDrag = Math.pow(0.93, dt) / damp; // undoes most of `damp` for grains still in the sand cloud
+          for (let i = 0; i < N; i++) {
+            if (targets && pt > delay[i]) {
+              // Spring toward the (gently swaying, 3-D) target.
+              const dx = tx[i] - cx, dy = ty[i] - cy;
+              const wx = cx + dx * cosY;
+              const wz = dx * sinY + dy * pitch;
+              vx[i] += (wx - px[i]) * K * dt;
+              vy[i] += (ty[i] - py[i]) * K * dt;
+              vz[i] += (wz - pz[i]) * K * dt;
+              {
+                // Particles curl into place instead of flying straight (a swirl that fades as they arrive).
+                const ex = tx[i] - px[i], ey = ty[i] - py[i], ed = Math.hypot(ex, ey) + 1;
+                // A gentle curve on the way in (each particle bends its own way), gone by the time it arrives.
+                const text = phase < 5;
+                const fade = Math.max(0, 1 - (pt - delay[i]) / 0.8);
+                const near = Math.min(1, ed / 30);
+                const sw = Math.min(0.5, ed * 0.005) * fade * near * (text && seed[i] > 5 ? -1 : 1);
+                vx[i] += (-ey / ed) * sw * dt;
+                vy[i] += (ex / ed) * sw * dt;
+              }
+              if (phase !== 5) {
+                vx[i] += Math.sin(T * 2.1 + seed[i]) * 0.04 * dt;
+                vy[i] += Math.cos(T * 1.7 + seed[i] * 1.3) * 0.04 * dt;
+              }
+            } else if (targets && (phase === 1 || phase === 4)) {
+              // In the text's sand cloud: drift in out of the distance on a lazy curve, slowly turning, billowing.
+              const c = tcloud;
+              const lag = Math.pow(seed[i] / 10, 1.6) * 0.5; // the back of the cloud trails, so it streams
+              const u = Math.min(1, Math.max(0, (pt - lag) / (TEXT_TRAVEL - 0.2)));
+              const e = u * u * (3 - 2 * u);
+              const ccx = (1 - e) * (1 - e) * c.sx + 2 * (1 - e) * e * c.mx + e * e * c.ex;
+              const ccy = (1 - e) * (1 - e) * c.sy + 2 * (1 - e) * e * c.my + e * e * c.ey;
+              const ccz = (1 - e) * (1 - e) * c.sz;
+              const spin = fA[i] + pt * 1.6 * (1.4 - fR[i] * 0.6);
+              const wx = ccx + Math.cos(spin) * fR[i] * c.rx;
+              const wy = ccy + fY[i] * c.ry + Math.sin(spin * 2 + seed[i]) * c.ry * 0.3;
+              const wz = ccz + Math.sin(spin) * fR[i] * c.rx * 0.5;
+              const kk = 0.008 + 0.03 * Math.min(1, pt / 0.6);
+              vx[i] += (wx - px[i]) * kk * dt;
+              vy[i] += (wy - py[i]) * kk * dt;
+              vz[i] += (wz - pz[i]) * kk * dt;
+              const x = px[i], y = py[i];
+              vx[i] += (Math.sin(y * 0.013 + pt * 2.1 + seed[i]) + Math.sin((x + y) * 0.006 - pt * 1.4)) * 0.3 * dt;
+              vy[i] += (Math.cos(x * 0.012 - pt * 1.7 + seed[i] * 0.7) + Math.cos((x - y) * 0.007 + pt * 1.2)) * 0.25 * dt;
+              vx[i] *= cloudDrag;
+              vy[i] *= cloudDrag;
+              vz[i] *= cloudDrag;
+            } else if (phase >= 5) {
+              // Sand cloud. Grains have no fixed shape: each has a loose place in a churning cloud, pushed around
+              // by flowing noise, and the back of the cloud lags behind so it streams like blown sand.
+              const fcx = faceBox.x + faceBox.w / 2;
+              // The cloud heads for the middle of the photo and keeps drifting up it, never settling at the bottom.
+              const climb = Math.min(1, Math.max(0, (pt - INTRO_POUR) / INTRO_BUILD));
+              const mid = faceBox.y + faceBox.h * (0.62 - 0.3 * climb);
+              // Drift along a lazy arc from the centre of the screen to over the photo, then keep churning there.
+              // Grains at the back lag far behind, so the cloud stretches into a long, wispy stream.
+              const lag = Math.pow(seed[i] / 10, 1.6) * 0.75;
+              const u = Math.min(1, Math.max(0, (pt - lag) / (INTRO_TRAVEL - 0.25)));
+              const e = u * u * (3 - 2 * u);
+              const mx = (cx + fcx) / 2, my = Math.min(cy, mid) - H * 0.18;
+              const ccx = (1 - e) * (1 - e) * cx + 2 * (1 - e) * e * mx + e * e * fcx + Math.sin(pt * 1.3) * faceBox.w * 0.03 * e;
+              const ccy = (1 - e) * (1 - e) * cy + 2 * (1 - e) * e * my + e * e * mid;
+              const rx = faceBox.w * (0.3 + 0.06 * e);
+              const ry = faceBox.h * (0.18 - 0.04 * e);
+              const a = fA[i] + pt * 1.6 * (1.4 - fR[i] * 0.6); // the cloud slowly turns, inner grains faster
+              const wx = ccx + Math.cos(a) * fR[i] * rx;
+              const wy = ccy + fY[i] * ry + Math.sin(a * 2 + seed[i]) * ry * 0.3;
+              const wz = Math.sin(a) * fR[i] * rx * 0.8;
+              const kk = 0.008 + 0.03 * Math.min(1, pt / 0.6);
+              vx[i] += (wx - px[i]) * kk * dt;
+              vy[i] += (wy - py[i]) * kk * dt;
+              vz[i] += (wz - pz[i]) * kk * dt;
+              // Turbulence: a smooth flow field that changes over time, so the sand billows.
+              const x = px[i], y = py[i];
+              vx[i] += (Math.sin(y * 0.013 + pt * 2.1 + seed[i]) + Math.sin((x + y) * 0.006 - pt * 1.4)) * 0.34 * dt;
+              vy[i] += (Math.cos(x * 0.012 - pt * 1.7 + seed[i] * 0.7) + Math.cos((x - y) * 0.007 + pt * 1.2)) * 0.28 * dt;
+              // Loose grains keep their momentum (less drag than settled ones), so the cloud billows.
+              vx[i] *= cloudDrag;
+              vy[i] *= cloudDrag;
+              vz[i] *= cloudDrag;
+            } else if (phase === 2) {
+              // Collapse: spiral into a singularity at the centre.
+              const dx = cx - px[i], dy = cy - py[i], d = Math.hypot(dx, dy) + 1;
+              const pull = 0.035 + 0.05 * Math.min(1, pt / 0.35);
+              vx[i] += (dx * pull - (dy / d) * 2.4) * dt;
+              vy[i] += (dy * pull + (dx / d) * 2.4) * dt;
+              vz[i] += -pz[i] * 0.06 * dt;
+            }
+            if (phase === 1 || phase === 4) {
+              const ddx = px[i] - mouse.x, ddy = py[i] - mouse.y, d2 = ddx * ddx + ddy * ddy;
+              if (d2 < 8100 && d2 > 0.01) {
+                const d = Math.sqrt(d2), f = (1 - d / 90) * 2.6;
+                vx[i] += (ddx / d) * f * dt;
+                vy[i] += (ddy / d) * f * dt;
+              }
+            }
+            vx[i] *= damp;
+            vy[i] *= damp;
+            vz[i] *= damp;
+            px[i] += vx[i] * dt;
+            py[i] += vy[i] * dt;
+            pz[i] += vz[i] * dt;
+          }
+        }
+
+        // ---- draw ----
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = `rgba(0,0,0,${phase === 0 ? 0.5 : phase >= 5 ? 0.55 : 0.36})`;
+        ctx.fillRect(0, 0, W, H);
+        ctx.globalCompositeOperation = "source-over";
+        const fadeIn = Math.min(1, T / 0.5);
+        const lw = phone ? 1.2 : 1.5;
+        for (let b = 0; b < PALETTE.length; b++) {
+          const s0 = starts[b], s1 = starts[b + 1];
+          if (s0 === s1) continue;
+          ctx.beginPath();
+          const lines = new Path2D();
+          let anyLine = false;
+          for (let j = s0; j < s1; j++) {
+            const i = order[j];
+            const den = F + pz[i];
+            if (den < F * 0.08) {
+              sx[i] = NaN;
+              continue;
+            }
+            const sc = F / den;
+            const X = vpx + (px[i] - vpx) * sc, Y = vpy + (py[i] - vpy) * sc;
+            const ox = sx[i], oy = sy[i];
+            sx[i] = X;
+            sy[i] = Y;
+            if (X < -50 || X > W + 50 || Y < -50 || Y > H + 50) continue;
+            const r = Math.min(4, size[i] * (phase === 0 ? Math.min(2.2, sc) : Math.min(1.6, sc)));
+            // Streaks for the warp, the collapse and the big bang; sand clouds (text and face) draw as grains.
+            if (ox === ox && (phase === 0 || phase === 2 || phase === 3) && Math.abs(X - ox) + Math.abs(Y - oy) > 2.5) {
+              // Fast particle: a motion streak from where it was last frame.
+              lines.moveTo(ox, oy);
+              lines.lineTo(X, Y);
+              anyLine = true;
+            } else ctx.rect(X - r / 2, Y - r / 2, r, r);
+          }
+          ctx.fillStyle = PALETTE[b];
+          ctx.globalAlpha = (alphaFace ? 0.85 : 0.95) * fadeIn;
+          ctx.fill();
+          if (anyLine) {
+            ctx.strokeStyle = PALETTE[b];
+            ctx.lineWidth = lw;
+            ctx.globalAlpha = 0.8 * fadeIn;
+            ctx.stroke(lines);
+          }
+        }
+
+        // A beam of light sweeps across the name.
+        if (phase === 1 && T >= INTRO_T.sweep) {
+          const u = (T - INTRO_T.sweep) / (INTRO_T.collapse - INTRO_T.sweep - 0.05);
+          const bx = -W * 0.2 + u * W * 1.4;
+          const grd = ctx.createLinearGradient(bx - 140, 0, bx + 140, 0);
+          grd.addColorStop(0, "rgba(255,255,255,0)");
+          grd.addColorStop(0.5, "rgba(235,248,255,0.9)");
+          grd.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.globalCompositeOperation = "source-atop";
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = grd;
+          ctx.fillRect(bx - 140, 0, 280, H);
+        }
+        // The singularity glows brighter as it swallows the name.
+        if (phase === 2) {
+          const k = Math.min(1, pt / (INTRO_T.bang - INTRO_T.collapse));
+          const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 30 + 50 * k);
+          g.addColorStop(0, `rgba(240,249,255,${0.9 * k})`);
+          g.addColorStop(0.35, `rgba(125,211,252,${0.5 * k})`);
+          g.addColorStop(1, "rgba(125,211,252,0)");
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = g;
+          ctx.fillRect(cx - 90, cy - 90, 180, 180);
+        }
+        // Big bang: white flash + two shockwave rings.
+        if (bangAt >= 0 && T - bangAt < 1) {
+          const age = T - bangAt;
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 1;
+          if (age < 0.35) {
+            const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.6);
+            g.addColorStop(0, `rgba(255,255,255,${0.85 * (1 - age / 0.35)})`);
+            g.addColorStop(0.3, `rgba(125,211,252,${0.35 * (1 - age / 0.35)})`);
+            g.addColorStop(1, "rgba(125,211,252,0)");
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, W, H);
+          }
+          const R = Math.hypot(W, H);
+          for (const [lag, col] of [[0, "186,230,253"], [0.12, "167,139,250"]] as const) {
+            const a = age - lag;
+            if (a <= 0) continue;
+            ctx.strokeStyle = `rgba(${col},${0.7 * Math.max(0, 1 - a / 0.9)})`;
+            ctx.lineWidth = 2.5 * (1 - a);
+            ctx.beginPath();
+            ctx.arc(cx, cy, Math.pow(a, 0.7) * R * 0.75, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        // Sparkle: a few settled dots flare white each frame, so the letters glitter.
+        if ((phase === 1 || phase === 4) && pt > 0.6) {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.fillStyle = "#f0f9ff";
+          const n = Math.round(N * 0.012);
+          for (let k = 0; k < n; k++) {
+            const i = (Math.random() * N) | 0;
+            const X = sx[i], Y = sy[i];
+            if (X !== X) continue;
+            const r = 1.5 + Math.random() * 2.5;
+            ctx.globalAlpha = 0.4 + Math.random() * 0.6;
+            ctx.fillRect(X - r / 2, Y - r / 2, r, r);
+          }
+        }
+        // Loading counter.
+        loader.textContent = `LOADING PORTFOLIO  ${String(Math.min(100, Math.floor((T / INTRO_T.fly) * 100))).padStart(3, "0")}%`;
+
+        // Bloom pass.
+        gctx.clearRect(0, 0, glow.width, glow.height);
+        gctx.drawImage(cv, 0, 0, glow.width, glow.height);
+
+        // Subtitle decodes under PORTFOLIO.
+        if (phase >= 4 && T >= INTRO_T.caption) {
+          const p = Math.min(1, (T - INTRO_T.caption) / 0.9);
+          const shown = Math.floor(p * INTRO_CAPTION.length);
+          let out = "";
+          for (let c = 0; c < INTRO_CAPTION.length; c++) {
+            const ch = INTRO_CAPTION[c];
+            out += c < shown || ch === " " || ch === "·" ? ch : SCRAMBLE[(Math.random() * SCRAMBLE.length) | 0];
+          }
+          cap.textContent = out;
+          cap.style.opacity = phase >= 5 ? String(Math.max(0, 1 - (T - flyAt) / 0.3)) : "1";
+        }
+      };
+      raf = requestAnimationFrame(frame);
+
+      return () => {
+        cancelAnimationFrame(raf);
+        img.onload = null;
+        finished = true;
+        intro.running = false;
+        for (const t of blocked) window.removeEventListener(t, block, { capture: true });
+        window.removeEventListener("pointermove", onPointer);
+        window.removeEventListener("pointerdown", onPointer);
+        drift.forEach((a) => a.cancel());
+      };
+    }
+  }, []);
+
+  return (
+    <div
+      ref={rootRef}
+      id="opening-intro"
+      role="presentation"
+      className="fixed inset-0 z-[80] [html[data-intro=off]_&]:hidden"
+    >
+      <div ref={bgRef} className="absolute inset-0 overflow-hidden bg-[#03050a]">
+        <div ref={nebulaRef} className="absolute inset-0">
+          <div className="absolute -top-[20%] -left-[15%] h-[80vmax] w-[80vmax] rounded-full bg-[radial-gradient(closest-side,rgba(124,58,237,0.2),transparent)]" />
+          <div className="absolute -right-[20%] -bottom-[25%] h-[85vmax] w-[85vmax] rounded-full bg-[radial-gradient(closest-side,rgba(14,165,233,0.16),transparent)]" />
+        </div>
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgba(0,0,0,0.6))]" />
+      </div>
+      <div ref={fxRef} className="absolute inset-0">
+        <canvas ref={glowRef} aria-hidden className="absolute inset-0 h-full w-full opacity-90" />
+        <canvas ref={canvasRef} aria-hidden className="absolute inset-0 h-full w-full" />
+        <p
+          ref={captionRef}
+          aria-hidden
+          className="absolute inset-x-0 px-4 text-center font-mono text-[10px] tracking-[0.3em] text-sky-200/80 opacity-0 sm:text-xs"
+        />
+        <p
+          ref={loaderRef}
+          aria-hidden
+          className="absolute bottom-6 left-4 font-mono text-[10px] tracking-[0.25em] whitespace-pre text-white/45 sm:bottom-8 sm:left-6"
+        />
+      </div>
+      <button
+        type="button"
+        data-intro-skip
+        onClick={() => skipRef.current()}
+        className="absolute right-4 bottom-4 rounded-full border border-white/15 bg-white/5 px-4 py-2 font-mono text-[11px] tracking-widest text-white/60 uppercase transition-colors hover:border-white/30 hover:text-white sm:right-6 sm:bottom-6"
+      >
+        Skip intro
+      </button>
+    </div>
+  );
+}
+
 function GestureIntroModal({ open, onAccept, onSkip }: { open: boolean; onAccept: () => void; onSkip: () => void }) {
   const acceptRef = useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
