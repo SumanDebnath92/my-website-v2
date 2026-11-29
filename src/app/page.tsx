@@ -1071,6 +1071,12 @@ function openPortraitGate(instant = false) {
 }
 /** True while the full-screen opening intro plays; the page's own particles hold still underneath it. */
 const intro = { running: false };
+/**
+ * While the intro's sand pours into the face, the page's (sharp, full-density) portrait is shown only below this
+ * line (viewport y), which rises with the pour — so the face forms once, sharp, instead of a soft first pass that
+ * then gets redrawn.
+ */
+const portraitReveal = { on: false, y: 0 };
 
 function ParticleStage({ scene }: { scene: Scene }) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -2699,6 +2705,15 @@ function ParticleStage({ scene }: { scene: Scene }) {
 
       ctx.globalCompositeOperation = "source-over";
       if (portraitScene) {
+        // During the intro's pour, show only the part of the face the sand has already reached.
+        const revealing = portraitReveal.on;
+        if (revealing) {
+          const ly = portraitReveal.y - wrap.getBoundingClientRect().top;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, ly, w, h - ly);
+          ctx.clip();
+        }
         // Round stipple dots, batched by (tone, alpha bucket) — darkest first, highlights on top.
         const order = m.order!;
         let cur = -1;
@@ -2725,6 +2740,7 @@ function ParticleStage({ scene }: { scene: Scene }) {
           }
         }
         if (cur >= 0) ctx.fill();
+        if (revealing) ctx.restore();
         // A click sends a wave through the portrait; a light sparkle rides along its ring.
         if (!still) {
           let lit = false;
@@ -5298,7 +5314,7 @@ function MobileGame({
 // Seconds. The name and PORTFOLIO each stay up ~1.5 s after they finish writing on, so they can be read.
 // fly → hand: like blown sand, the particles drift as a loose cloud toward the photo and, without stopping, pour
 // into it like a mould — one continuous sweep from the chest to the hair.
-const INTRO_T = { name: 0.95, sweep: 3.75, collapse: 4.6, bang: 5.0, word: 5.1, caption: 7.2, fly: 8.95, reveal: 9.15, hand: 11.65, end: 12.1 };
+const INTRO_T = { name: 0.95, sweep: 3.75, collapse: 4.6, bang: 5.0, word: 5.1, caption: 7.2, fly: 8.95, reveal: 9.15, hand: 11.25, end: 11.7 };
 // Text build — the same move as the face: one soft sand cloud drifts in on a lazy curve (out of the distance) and,
 // still arriving, pours itself into the letters from the bottom up.
 const TEXT_TRAVEL = 1.2;
@@ -5568,6 +5584,7 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
         finished = true;
         cancelAnimationFrame(raf);
         intro.running = false;
+        portraitReveal.on = false;
         root.style.display = "none";
         doneRef.current(formed);
       };
@@ -5576,6 +5593,7 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
         skipping = true;
         cancelAnimationFrame(raf);
         intro.running = false;
+        portraitReveal.on = false;
         root.style.transition = "opacity 0.4s ease";
         root.style.opacity = "0";
         root.style.pointerEvents = "none";
@@ -5646,6 +5664,21 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
             bucket();
             alphaFace = true;
             targets = true;
+          }
+        }
+        if (phase === 5 || phase === 6) {
+          // As the sand starts pouring, hand the face to the page's own sharp portrait, revealed from the bottom
+          // up just behind the landing grains.
+          const fp = T - flyAt;
+          if (fp >= INTRO_POUR && !portraitGate.open) {
+            portraitReveal.on = true;
+            portraitReveal.y = faceBox.y + faceBox.h;
+            intro.running = false;
+            openPortraitGate(true);
+          }
+          if (portraitReveal.on) {
+            const up = Math.min(1, Math.max(0, (fp - INTRO_POUR - 0.3) / INTRO_BUILD));
+            portraitReveal.y = up >= 1 ? -1e4 : faceBox.y + faceBox.h * (1.02 - up * 1.04);
           }
         }
         if (phase === 5) {
@@ -5941,6 +5974,7 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
         img.onload = null;
         finished = true;
         intro.running = false;
+        portraitReveal.on = false;
         for (const t of blocked) window.removeEventListener(t, block, { capture: true });
         window.removeEventListener("pointermove", onPointer);
         window.removeEventListener("pointerdown", onPointer);
