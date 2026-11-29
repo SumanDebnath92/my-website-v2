@@ -5314,8 +5314,8 @@ function MobileGame({
 // Seconds. The name and PORTFOLIO each stay up ~1.5 s after they finish writing on, so they can be read.
 // fly → hand: like blown sand, the particles drift as a loose cloud toward the photo and, without stopping, pour
 // into it like a mould — one continuous sweep from the chest to the hair.
-// The name holds ~2.5 s once formed (easy to read); PORTFOLIO is read at a glance, so it holds ~1.4 s.
-const INTRO_T = { name: 0.95, sweep: 4.55, collapse: 5.4, bang: 5.8, word: 5.9, caption: 7.75, fly: 9.25, reveal: 9.45, hand: 11.55, end: 12.0 };
+// The name holds ~2.25 s once formed (easy to read); PORTFOLIO is read at a glance, so it holds ~1.4 s.
+const INTRO_T = { name: 0.95, sweep: 4.3, collapse: 5.15, bang: 5.55, word: 5.65, caption: 7.5, fly: 9.0, reveal: 9.2, hand: 11.3, end: 11.75 };
 // Text build: the particles stay scattered where they are (the warp stars glide to a stop; the big-bang debris
 // coasts outward and slows), then fly straight into the letters, bottom rows first.
 const TEXT_POUR_AT = 0.75; // the bottom rows set off this long after the text phase starts
