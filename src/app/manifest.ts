@@ -7,7 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: SITE.name,
     description: SITE.description,
     start_url: "/",
-    display: "standalone",
+    // "browser": a normal web page — phones don't offer "Install app" for the portfolio.
+    display: "browser",
     background_color: "#05070d",
     theme_color: "#05070d",
     icons: [
