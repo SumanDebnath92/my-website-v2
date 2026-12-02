@@ -13,12 +13,12 @@ export const SITE_URL = fromEnv.replace(/\/+$/, "");
 
 export const SITE = {
   name: "Suman Debnath",
-  title: "Suman Debnath — Senior Frontend Engineer (React.js & Next.js) | Portfolio",
+  title: "Suman Debnath — Full Stack Developer & Senior Frontend Engineer | Portfolio",
   shortTitle: "Suman Debnath · Portfolio",
   jobTitle: "Senior Frontend Engineer",
   // ~155 characters, so Google shows it whole in search results.
   description:
-    "Suman Debnath — Senior Frontend Engineer in Kolkata, India. 12+ years building fast React.js & Next.js apps. Explore his interactive 3D particle portfolio.",
+    "Suman Debnath — Full Stack Developer & Senior Frontend Engineer in Kolkata, India. 12+ years on the web: React.js, Next.js, Node.js and MongoDB.",
   location: { city: "Kolkata", region: "West Bengal", country: "IN" },
   email: "suman.debnath.web@gmail.com",
   linkedin: "https://www.linkedin.com/in/suman--debnath",
@@ -29,6 +29,9 @@ export const SITE = {
     "Suman Debnath Senior Frontend Engineer",
     "Suman Debnath React developer",
     "Senior Frontend Engineer",
+    "Full Stack Developer",
+    "Suman Debnath Full Stack Developer",
+    "MERN stack developer",
     "React.js developer",
     "Next.js developer",
     "Frontend developer Kolkata",
