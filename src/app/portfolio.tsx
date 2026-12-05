@@ -7414,7 +7414,7 @@ function HeroStage({ onNavigate }: { onNavigate: (i: number) => void }) {
 
       <motion.h1
         variants={itemVariants}
-        className="font-mono text-[2.6rem] leading-[1.02] font-bold tracking-tight sm:text-6xl xl:text-7xl"
+        className="font-mono text-[40.6px] leading-[1.02] font-bold tracking-tight sm:text-[59px] xl:text-[71px]"
       >
         {PROFILE.firstName}{" "}
         <br className="hidden sm:block lg:hidden" />
