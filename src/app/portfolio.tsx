@@ -3168,77 +3168,22 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
   const [gesturesOn, setGesturesOn] = useState(false);
   const [targetMode, setTargetMode] = useState(false);
   const [gestureIntro, setGestureIntro] = useState(false);
-  // The gestures popup is not shown on its own: after the intro, the visitor's first attempt to scroll (wheel, swipe or
-  // a scroll key) opens it instead of moving the page, offering "scroll" or "use hand gestures".
+  // The gestures popup is not shown on its own. The visitor's first scroll is never held back: the page moves on to
+  // the next section with all its animations, and once it has arrived the popup offers "scroll" or "hand gestures".
   const [introDone, setIntroDone] = useState(false);
   const onIntroDone = useCallback((formed: boolean) => {
     if (!formed) openPortraitGate(false); // no intro ran: the particles swirl into the face now
     setIntroDone(true);
   }, []);
-  const popupOpenRef = useRef(false);
+  const popupShown = useRef(false);
+  const popupTimer = useRef(0);
   useEffect(() => {
-    popupOpenRef.current = gestureIntro;
-  }, [gestureIntro]);
-  const [popupShown, setPopupShown] = useState(false);
-  useEffect(() => {
-    if (!introDone || popupShown) return;
-    const SCROLL_KEYS = ["ArrowDown", "ArrowUp", "PageDown", "PageUp", " ", "Home", "End"];
-    let touchY0 = 0;
-    let opened = false;
-    let openedAt = 0;
-    const open = () => {
-      if (opened) return;
-      opened = true;
-      openedAt = performance.now();
-      setGestureIntro(true);
-    };
-    // Until the popup has been opened and closed again, scrolling the page is held back (it opens the popup).
-    // Events inside the popup itself pass through, so it can still scroll on small screens.
-    const hold = (e: Event) => {
-      if ((e.target as HTMLElement | null)?.closest?.('[role="dialog"]')) return false;
-      if (e.cancelable) e.preventDefault();
-      e.stopPropagation();
-      return true;
-    };
-    const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) + Math.abs(e.deltaX) < 2) return;
-      if (hold(e)) open();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || !SCROLL_KEYS.includes(e.key)) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(t.tagName))) return;
-      if (hold(e)) open();
-    };
-    const onTouchStart = (e: TouchEvent) => {
-      touchY0 = e.touches[0]?.clientY ?? 0;
-    };
-    const onTouchMove = (e: TouchEvent) => {
-      if (!opened && Math.abs((e.touches[0]?.clientY ?? touchY0) - touchY0) < 8) return; // a tap, not a swipe
-      if (hold(e)) open();
-    };
-    const onTouchEnd = (e: TouchEvent) => {
-      if (opened) hold(e); // the swipe that opened the popup must not also change the page as it ends
-    };
-    const opts = { capture: true, passive: false } as const;
-    window.addEventListener("wheel", onWheel, opts);
-    window.addEventListener("keydown", onKey, opts);
-    window.addEventListener("touchstart", onTouchStart, opts);
-    window.addEventListener("touchmove", onTouchMove, opts);
-    window.addEventListener("touchend", onTouchEnd, opts);
-    // Once the popup has opened and been closed again, give scrolling back for good.
-    const watch = window.setInterval(() => {
-      if (opened && performance.now() - openedAt > 600 && !popupOpenRef.current) setPopupShown(true);
-    }, 200);
-    return () => {
-      window.clearInterval(watch);
-      window.removeEventListener("wheel", onWheel, opts);
-      window.removeEventListener("keydown", onKey, opts);
-      window.removeEventListener("touchstart", onTouchStart, opts);
-      window.removeEventListener("touchmove", onTouchMove, opts);
-      window.removeEventListener("touchend", onTouchEnd, opts);
-    };
-  }, [introDone, popupShown]);
+    if (!introDone || popupShown.current || index === 0) return;
+    popupShown.current = true;
+    // After the page change has played out. Not cancelled if the visitor keeps scrolling: it still appears once.
+    popupTimer.current = window.setTimeout(() => setGestureIntro(true), 3200);
+  }, [introDone, index]);
+  useEffect(() => () => window.clearTimeout(popupTimer.current), []);
   // After "Let's do it": a short animated guide to navigating with the hand.
   const [guideOpen, setGuideOpen] = useState(false);
   const closeGuide = useCallback(() => setGuideOpen(false), []);
