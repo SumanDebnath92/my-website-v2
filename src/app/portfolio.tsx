@@ -5526,10 +5526,13 @@ function sampleText(lines: IntroText[], W: number, H: number, n: number, family:
       }
   const tx = new Float32Array(n), ty = new Float32Array(n), tc = new Float32Array(n);
   const k = xs.length;
+  // Centre on the ink itself: letter-spacing adds space after the last letter, and browsers differ in how they
+  // measure it, so "textAlign: center" alone can leave a word slightly off to one side.
+  const shift = k ? W / 2 - (minX + maxX) / 2 : 0;
   for (let i = 0; i < n; i++) {
     // Spread the particles evenly over the grid points (wrapping round if there are more particles than points).
     const j = k ? Math.floor(((i % Math.max(1, k)) + (i >= k ? 0.5 : 0)) * (k >= n ? k / n : 1)) % k : 0;
-    tx[i] = k ? xs[j] + rand(-step * 0.45, step * 0.45) : W / 2;
+    tx[i] = k ? xs[j] + shift + rand(-step * 0.45, step * 0.45) : W / 2;
     ty[i] = k ? ys[j] + rand(-step * 0.45, step * 0.45) : H / 2;
     tc[i] = k ? (xs[j] - minX) / Math.max(1, maxX - minX) : 0.5;
   }
