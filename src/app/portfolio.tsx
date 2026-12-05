@@ -5555,6 +5555,15 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
     const cv = canvasRef.current, glow = glowRef.current, cap = captionRef.current, loader = loaderRef.current;
     const nebula = nebulaRef.current;
     if (!root || !bg || !fx || !cv || !glow || !cap || !loader || !nebula) return;
+    // The layout's safety net hides this layer if the site took too long to start; then skip the intro.
+    const w = window as unknown as { __introStarted?: boolean; __introSkipped?: boolean; __introFailsafe?: number };
+    w.__introStarted = true;
+    window.clearTimeout(w.__introFailsafe);
+    if (w.__introSkipped) {
+      root.style.display = "none";
+      doneRef.current(false);
+      return;
+    }
     intro.running = true;
     // A page opened in a background tab can report a 0×0 window at first: start once it has a size.
     let stopRun = () => {};
@@ -5582,9 +5591,13 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
         ),
       );
       let finished = false, raf = 0;
+      root.querySelector("[data-intro-wait]")?.remove(); // the "page is loading" pulse shown before JavaScript ran
       const W = window.innerWidth, H = window.innerHeight;
       const phone = W < 640, compact = W < 1024;
-      const N = phone ? 2200 : compact ? 3200 : 5600;
+      // Weaker phones (≤4 cores or ≤4 GB) get a lighter swarm: same animation, a little less dense.
+      const nav = navigator as Navigator & { deviceMemory?: number };
+      const weak = (navigator.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+      const N = phone ? (weak ? 1600 : 2200) : compact ? (weak ? 2400 : 3200) : 5600;
       const dpr = Math.min(window.devicePixelRatio || 1, phone ? 1.25 : 1.5);
       cv.width = Math.round(W * dpr);
       cv.height = Math.round(H * dpr);
@@ -5783,7 +5796,11 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
         if (phase === 2 && T >= INTRO_T.bang) {
           phase = 3;
           bangAt = T;
-          nebula.animate([{ opacity: 1, filter: "brightness(2.2)" }, { opacity: 1, filter: "brightness(1)" }], { duration: 900, easing: "ease-out" });
+          // Light up the colour clouds. Phones: a cheap opacity flash (a brightness filter on these huge layers is slow).
+          if (compact)
+            nebula.animate([{ opacity: 1 }, { opacity: 0.55 }, { opacity: 1 }], { duration: 900, easing: "ease-out" });
+          else
+            nebula.animate([{ opacity: 1, filter: "brightness(2.2)" }, { opacity: 1, filter: "brightness(1)" }], { duration: 900, easing: "ease-out" });
           const boost = phone ? 0.65 : 1;
           for (let i = 0; i < N; i++) {
             const a = Math.random() * Math.PI * 2, sp = (4 + Math.pow(Math.random(), 2) * 34) * boost;
@@ -6151,7 +6168,16 @@ function OpeningIntro({ onDone }: { onDone: (formed: boolean) => void }) {
           ref={loaderRef}
           aria-hidden
           className="absolute bottom-6 left-4 font-mono text-[10px] tracking-[0.25em] whitespace-pre text-white/45 sm:bottom-8 sm:left-6"
-        />
+        >
+          {"LOADING PORTFOLIO  000%"}
+        </p>
+        {/* Shown from the very first paint, before JavaScript runs, so a slow load never looks like a blank screen. */}
+        <div data-intro-wait aria-hidden className="absolute inset-0 grid place-items-center">
+          <span className="relative flex h-3 w-3">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-300/70" />
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-sky-300" />
+          </span>
+        </div>
       </div>
     </div>
   );

@@ -112,6 +112,19 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${plexSans.variable} ${jetbrainsMono.variable} antialiased`}
     >
       <body>
+        {/*
+          Runs before anything else on the page:
+          · a refresh always starts on page 1 (the browser must not restore the old scroll position first);
+          · safety net — if the site's JavaScript fails or is extremely slow (old phone browsers, in-app browsers,
+            bad networks), remove the intro's dark layer after 10 s so visitors still see the page.
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{history.scrollRestoration='manual'}catch(e){}" +
+              "window.__introFailsafe=setTimeout(function(){if(!window.__introStarted){window.__introSkipped=true;var el=document.getElementById('opening-intro');if(el)el.style.display='none'}},10000);",
+          }}
+        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c") }}
