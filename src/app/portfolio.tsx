@@ -29,6 +29,9 @@ import {
   Mail,
   MapPin,
   Plane,
+  UserRound,
+  FolderKanban,
+  BriefcaseBusiness,
   Mouse,
   Phone,
   Sparkles,
@@ -3175,6 +3178,17 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
     if (!formed) openPortraitGate(false); // no intro ran: the particles swirl into the face now
     setIntroDone(true);
   }, []);
+  // First visit: right after the intro, flash every section's name beside its icon so visitors learn the menu.
+  const [navHint, setNavHint] = useState(false);
+  useEffect(() => {
+    if (!introDone) return;
+    const a = window.setTimeout(() => setNavHint(true), 1200);
+    const b = window.setTimeout(() => setNavHint(false), 5200);
+    return () => {
+      window.clearTimeout(a);
+      window.clearTimeout(b);
+    };
+  }, [introDone]);
   const popupShown = useRef(false);
   const popupTimer = useRef(0);
   useEffect(() => {
@@ -3402,7 +3416,7 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
 
           {/* Left: data & cards */}
           <main
-            className={`pointer-events-none absolute inset-x-0 bottom-0 ${mobileBand ? "top-[38svh]" : "top-0"} [perspective:1400px] lg:relative lg:top-0 lg:col-span-7 lg:col-start-1 lg:row-start-1`}
+            className={`pointer-events-none absolute inset-x-0 bottom-[58px] sm:bottom-0 ${mobileBand ? "top-[38svh]" : "top-0"} [perspective:1400px] lg:relative lg:top-0 lg:col-span-7 lg:col-start-1 lg:row-start-1`}
           >
             <div className="h-full w-full">
               <AnimatePresence mode="wait" custom={dir} initial={false}>
@@ -3460,7 +3474,7 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
           </main>
         </div>
 
-        <ProgressDots active={index} progress={progress} onNavigate={goTo} pulse={gestureFlash} />
+        <ProgressDots active={index} progress={progress} onNavigate={goTo} pulse={gestureFlash} showLabels={navHint} />
         {/* Top-right toolbar: (phones, last page) game button + hand gestures */}
         <div className="absolute top-3 right-3 z-40 flex items-start gap-2 sm:top-4 sm:right-5">
           <AnimatePresence>
@@ -7040,80 +7054,139 @@ function SceneCaption({
  * Navigation — floating pill + side progress dots + stage counter
  * ════════════════════════════════════════════════════════════════════════════ */
 
+/** Friendly names + icons for the section navigator (same order as STAGES). */
+const NAV_ITEMS = [
+  { icon: UserRound, label: "About me" },
+  { icon: Layers, label: "Tech stack" },
+  { icon: FolderKanban, label: "Projects" },
+  { icon: BriefcaseBusiness, label: "Experience" },
+  { icon: Mail, label: "Contact" },
+];
+
 function ProgressDots({
   active,
   progress,
   onNavigate,
   pulse,
+  showLabels = false,
 }: {
   active: number;
   progress: MotionValue<number>;
   onNavigate: (i: number) => void;
-  /** Gesture navigation: ripple the destination dot and show a small page tag beside it. */
+  /** Gesture navigation: ripple the destination icon and show a small page tag beside it. */
   pulse?: GestureConfirm | null;
+  /** Briefly show every section's name (first visit), so visitors learn what the icons are. */
+  showLabels?: boolean;
 }) {
   const fill = useSpring(progress, { stiffness: 120, damping: 24 });
 
   return (
     <>
-      <nav aria-label="Stage progress" className="absolute top-1/2 right-3 z-30 hidden -translate-y-1/2 sm:block lg:right-5">
-        <div className="relative flex flex-col items-center gap-1">
-          <div className="absolute top-5 bottom-5 w-px bg-line" />
-          <motion.div className="absolute top-5 bottom-5 w-px origin-top bg-gradient-to-b from-primary to-secondary" style={{ scaleY: fill }} />
-          {STAGES.map((s, i) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => onNavigate(i)}
-              aria-label={`Go to ${s.title}`}
-              aria-current={active === i ? "step" : undefined}
-              className="group relative flex h-10 w-10 cursor-pointer items-center justify-center"
-            >
-              <motion.span
-                className="block w-2 rounded-full"
-                animate={{
-                  height: active === i ? 22 : 8,
-                  backgroundColor: active === i ? "#22d3ee" : i < active ? "#a78bfa" : "#334155",
-                  boxShadow: active === i ? "0 0 16px rgba(34,211,238,0.7)" : "0 0 0 rgba(0,0,0,0)",
-                }}
-                transition={{ type: "spring", stiffness: 300, damping: 24 }}
-              />
-              {pulse?.stage === i && (
-                <>
-                  {[0, 0.25].map((delay) => (
+      {/* Tablets & desktops: a column of icon buttons on the right edge; the line between them fills as you go.
+          Hover (or keyboard focus) slides the section's name out beside its icon. */}
+      <nav aria-label="Sections" className="absolute top-1/2 right-2 z-30 hidden -translate-y-1/2 sm:block lg:right-4">
+        <div className="relative flex flex-col items-center gap-2">
+          <div className="absolute top-6 bottom-6 w-px bg-line" />
+          <motion.div className="absolute top-6 bottom-6 w-px origin-top bg-gradient-to-b from-primary to-secondary" style={{ scaleY: fill }} />
+          {STAGES.map((s, i) => {
+            const Icon = NAV_ITEMS[i].icon;
+            const on = active === i;
+            const done = i < active;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => onNavigate(i)}
+                aria-label={`Go to ${NAV_ITEMS[i].label}`}
+                aria-current={on ? "step" : undefined}
+                className="group relative flex h-11 w-11 cursor-pointer items-center justify-center outline-none"
+              >
+                <motion.span
+                  className={`relative flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-sm transition-colors duration-200 ${
+                    on
+                      ? "border-primary/70 bg-primary/20 text-primary"
+                      : done
+                        ? "border-secondary/40 bg-bg-raised/80 text-secondary group-hover:border-primary/60 group-hover:text-primary"
+                        : "border-line-strong bg-bg-raised/80 text-muted group-hover:border-primary/60 group-hover:text-primary"
+                  } group-focus-visible:ring-2 group-focus-visible:ring-primary`}
+                  animate={{
+                    scale: on ? 1.12 : 1,
+                    boxShadow: on ? "0 0 18px rgba(34,211,238,0.55)" : "0 0 0 rgba(0,0,0,0)",
+                  }}
+                  whileHover={{ scale: on ? 1.16 : 1.08 }}
+                  transition={{ type: "spring", stiffness: 300, damping: 22 }}
+                >
+                  <Icon className="h-[17px] w-[17px]" aria-hidden />
+                </motion.span>
+                {pulse?.stage === i &&
+                  [0, 0.25].map((delay) => (
                     <motion.span
                       key={`${pulse.id}-${delay}`}
                       aria-hidden
-                      className="pointer-events-none absolute h-6 w-6 rounded-full border border-primary"
-                      initial={{ scale: 0.4, opacity: 0.9 }}
-                      animate={{ scale: 2.2, opacity: 0 }}
+                      className="pointer-events-none absolute h-9 w-9 rounded-full border border-primary"
+                      initial={{ scale: 0.6, opacity: 0.9 }}
+                      animate={{ scale: 1.9, opacity: 0 }}
                       transition={{ duration: 0.9, delay, ease: "easeOut" }}
                     />
                   ))}
-                </>
-              )}
-              <AnimatePresence>
-                {pulse?.stage === i ? (
-                  <motion.span
-                    key={pulse.id}
-                    className="pointer-events-none absolute right-11 flex items-center gap-1.5 rounded-lg border border-primary/50 bg-bg-raised/95 py-1 pr-2.5 pl-1.5 font-mono text-[11px] whitespace-nowrap text-fg shadow-[0_0_20px_-6px_rgb(34_211_238/0.7)]"
-                    initial={{ opacity: 0, x: 6 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 6 }}
-                    transition={{ duration: 0.2 }}
-                  >
-                    <FingersIcon count={pulse.page} className="h-4 w-4 text-primary" />
-                    <span className="text-primary">{String(pulse.page).padStart(2, "0")}</span>
-                    {pulse.label}
-                  </motion.span>
-                ) : (
-                  <span className="glass pointer-events-none absolute right-11 rounded-md px-2 py-1 font-mono text-[11px] whitespace-nowrap text-fg-soft opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
-                    {s.title}
-                  </span>
-                )}
-              </AnimatePresence>
-            </button>
-          ))}
+                <AnimatePresence>
+                  {pulse?.stage === i ? (
+                    <motion.span
+                      key={pulse.id}
+                      className="pointer-events-none absolute right-12 flex items-center gap-1.5 rounded-lg border border-primary/50 bg-bg-raised/95 py-1 pr-2.5 pl-1.5 font-mono text-[11px] whitespace-nowrap text-fg shadow-[0_0_20px_-6px_rgb(34_211_238/0.7)]"
+                      initial={{ opacity: 0, x: 6 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 6 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <FingersIcon count={pulse.page} className="h-4 w-4 text-primary" />
+                      <span className="text-primary">{String(pulse.page).padStart(2, "0")}</span>
+                      {pulse.label}
+                    </motion.span>
+                  ) : (
+                    <span
+                      className={`pointer-events-none absolute right-12 flex items-center rounded-full border border-primary/40 bg-bg-raised/95 px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap text-fg shadow-[0_0_18px_-8px_rgb(34_211_238/0.8)] transition-all duration-200 ${
+                        showLabels
+                          ? "translate-x-0 opacity-100"
+                          : "translate-x-2 opacity-0 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
+                      }`}
+                      style={showLabels ? { transitionDelay: `${i * 70}ms` } : undefined}
+                    >
+                      {NAV_ITEMS[i].label}
+                    </span>
+                  )}
+                </AnimatePresence>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Phones: the same icons as a small bar at the bottom; the current section shows its name. */}
+      <nav
+        aria-label="Sections"
+        className="absolute bottom-[max(10px,env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 sm:hidden"
+      >
+        <div className="flex items-center gap-1 rounded-full border border-line-strong bg-bg-raised/90 p-1 shadow-[0_8px_30px_-10px_rgb(0_0_0/0.8)]">
+          {STAGES.map((s, i) => {
+            const Icon = NAV_ITEMS[i].icon;
+            const on = active === i;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => onNavigate(i)}
+                aria-label={`Go to ${NAV_ITEMS[i].label}`}
+                aria-current={on ? "step" : undefined}
+                className={`flex h-9 items-center justify-center gap-1.5 rounded-full transition-all duration-300 ${
+                  on ? "bg-primary/20 px-3 text-primary" : "w-9 text-fg-soft active:bg-white/10"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden />
+                {on && <span className="text-[11.5px] font-medium whitespace-nowrap">{NAV_ITEMS[i].label}</span>}
+              </button>
+            );
+          })}
         </div>
       </nav>
       <motion.div
