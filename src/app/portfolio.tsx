@@ -7219,7 +7219,13 @@ function ProgressDots({
                             : "border-primary/40 text-fg shadow-[0_0_18px_-8px_rgb(34_211_238/0.8)]"
                         }`}
                       >
-                        {gestures && <FingersIcon count={i + 1} className="h-4 w-4 text-primary" />}
+                        {/* Gestures on: the hand sign and the page number it stands for, e.g. "✋ 03 Projects". */}
+                        {gestures && (
+                          <>
+                            <FingersIcon count={i + 1} className="h-4 w-4 text-primary" />
+                            <span className="font-mono text-primary">{String(i + 1).padStart(2, "0")}</span>
+                          </>
+                        )}
                         {NAV_ITEMS[i].label}
                       </span>
                     </span>
@@ -7272,7 +7278,12 @@ function ProgressDots({
                     gestures ? "top-9 left-0" : "right-11"
                   } ${named ? "translate-x-0 translate-y-0 opacity-100" : gestures ? "-translate-y-1 opacity-0" : "translate-x-2 opacity-0"}`}
                 >
-                  {gestures && <FingersIcon count={i + 1} className="h-3.5 w-3.5" />}
+                  {gestures && (
+                    <>
+                      <FingersIcon count={i + 1} className="h-3.5 w-3.5" />
+                      <span className="font-mono">{String(i + 1).padStart(2, "0")}</span>
+                    </>
+                  )}
                   {NAV_ITEMS[i].label}
                 </span>
               </button>
