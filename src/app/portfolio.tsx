@@ -7168,14 +7168,6 @@ function ProgressDots({
                   transition={lit || spotlight >= 0 ? { duration: 0.5, ease: "easeInOut" } : { type: "spring", stiffness: 300, damping: 22 }}
                 >
                   <Icon className="h-[17px] w-[17px]" aria-hidden />
-                  {gestures && (
-                    <span
-                      aria-hidden
-                      className="absolute -top-1 -left-1 flex h-4 w-4 items-center justify-center rounded-full border border-primary/60 bg-bg font-mono text-[9px] leading-none text-primary"
-                    >
-                      {i + 1}
-                    </span>
-                  )}
                 </motion.span>
                 {pulse?.stage === i &&
                   [0, 0.25].map((delay) => (
@@ -7199,7 +7191,6 @@ function ProgressDots({
                       transition={{ duration: 0.2 }}
                     >
                       <FingersIcon count={pulse.page} className="h-4 w-4 text-primary" />
-                      <span className="text-primary">{String(pulse.page).padStart(2, "0")}</span>
                       {pulse.label}
                     </motion.span>
                   ) : (
@@ -7219,13 +7210,8 @@ function ProgressDots({
                             : "border-primary/40 text-fg shadow-[0_0_18px_-8px_rgb(34_211_238/0.8)]"
                         }`}
                       >
-                        {/* Gestures on: the hand sign and the page number it stands for, e.g. "✋ 03 Projects". */}
-                        {gestures && (
-                          <>
-                            <FingersIcon count={i + 1} className="h-4 w-4 text-primary" />
-                            <span className="font-mono text-primary">{String(i + 1).padStart(2, "0")}</span>
-                          </>
-                        )}
+                        {/* Gestures on: the hand sign (how many fingers jump here) beside the name — no numbers. */}
+                        {gestures && <FingersIcon count={i + 1} className="h-4 w-4 text-primary" />}
                         {NAV_ITEMS[i].label}
                       </span>
                     </span>
@@ -7278,12 +7264,7 @@ function ProgressDots({
                     gestures ? "top-9 left-0" : "right-11"
                   } ${named ? "translate-x-0 translate-y-0 opacity-100" : gestures ? "-translate-y-1 opacity-0" : "translate-x-2 opacity-0"}`}
                 >
-                  {gestures && (
-                    <>
-                      <FingersIcon count={i + 1} className="h-3.5 w-3.5" />
-                      <span className="font-mono">{String(i + 1).padStart(2, "0")}</span>
-                    </>
-                  )}
+                  {gestures && <FingersIcon count={i + 1} className="h-3.5 w-3.5" />}
                   {NAV_ITEMS[i].label}
                 </span>
               </button>
