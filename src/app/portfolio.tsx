@@ -3178,16 +3178,15 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
     if (!formed) openPortraitGate(false); // no intro ran: the particles swirl into the face now
     setIntroDone(true);
   }, []);
-  // First visit: right after the intro, flash every section's name beside its icon so visitors learn the menu.
-  const [navHint, setNavHint] = useState(false);
+  // First visit: right after the intro, a short guided tour of the section buttons — each one glows and shows its
+  // name in turn, top to bottom, so visitors learn they can jump between sections.
+  const [navSpot, setNavSpot] = useState(-1);
   useEffect(() => {
     if (!introDone) return;
-    const a = window.setTimeout(() => setNavHint(true), 1200);
-    const b = window.setTimeout(() => setNavHint(false), 5200);
-    return () => {
-      window.clearTimeout(a);
-      window.clearTimeout(b);
-    };
+    const STEP = 900;
+    const ids = STAGES.map((_, i) => window.setTimeout(() => setNavSpot(i), 1200 + i * STEP));
+    ids.push(window.setTimeout(() => setNavSpot(-1), 1200 + STAGES.length * STEP));
+    return () => ids.forEach((id) => window.clearTimeout(id));
   }, [introDone]);
   const popupShown = useRef(false);
   const popupTimer = useRef(0);
@@ -3479,7 +3478,7 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
           progress={progress}
           onNavigate={goTo}
           pulse={gestureFlash}
-          showLabels={navHint}
+          spotlight={navSpot}
           gestures={gesturesOn}
         />
         {/* Top-right toolbar: (phones, last page) game button + hand gestures */}
@@ -7075,7 +7074,7 @@ function ProgressDots({
   progress,
   onNavigate,
   pulse,
-  showLabels = false,
+  spotlight = -1,
   gestures = false,
 }: {
   active: number;
@@ -7083,8 +7082,8 @@ function ProgressDots({
   onNavigate: (i: number) => void;
   /** Gesture navigation: ripple the destination icon and show a small page tag beside it. */
   pulse?: GestureConfirm | null;
-  /** Briefly show every section's name (first visit), so visitors learn what the icons are. */
-  showLabels?: boolean;
+  /** First-visit tour: the index of the button that glows and shows its name right now (-1 = none). */
+  spotlight?: number;
   /** Hand gestures are on: show how many fingers jump to each section. */
   gestures?: boolean;
 }) {
@@ -7102,6 +7101,7 @@ function ProgressDots({
             const Icon = NAV_ITEMS[i].icon;
             const on = active === i;
             const done = i < active;
+            const lit = spotlight === i;
             return (
               <button
                 key={s.id}
@@ -7113,15 +7113,19 @@ function ProgressDots({
               >
                 <motion.span
                   className={`relative flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-sm transition-colors duration-200 ${
-                    on
+                    on || lit
                       ? "border-primary/70 bg-primary/20 text-primary"
                       : done
                         ? "border-secondary/40 bg-bg-raised/80 text-secondary group-hover:border-primary/60 group-hover:text-primary"
                         : "border-line-strong bg-bg-raised/80 text-muted group-hover:border-primary/60 group-hover:text-primary"
                   } group-focus-visible:ring-2 group-focus-visible:ring-primary`}
                   animate={{
-                    scale: on ? 1.12 : 1,
-                    boxShadow: on ? "0 0 18px rgba(34,211,238,0.55)" : "0 0 0 rgba(0,0,0,0)",
+                    scale: lit ? 1.2 : on ? 1.12 : 1,
+                    boxShadow: lit
+                      ? "0 0 26px rgba(34,211,238,0.85)"
+                      : on
+                        ? "0 0 18px rgba(34,211,238,0.55)"
+                        : "0 0 0 rgba(0,0,0,0)",
                   }}
                   whileHover={{ scale: on ? 1.16 : 1.08 }}
                   transition={{ type: "spring", stiffness: 300, damping: 22 }}
@@ -7166,13 +7170,18 @@ function ProgressDots({
                     // pointer can move onto the name without it closing; hovering it glows, clicking it navigates.
                     <span
                       className={`absolute right-[38px] flex items-center pr-2 transition-all duration-200 ${
-                        showLabels
+                        lit
                           ? "pointer-events-auto translate-x-0 opacity-100"
                           : "pointer-events-none translate-x-2 opacity-0 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
                       }`}
-                      style={showLabels ? { transitionDelay: `${i * 70}ms` } : undefined}
                     >
-                      <span className="flex items-center gap-1.5 rounded-full border border-primary/40 bg-bg-raised/95 px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap text-fg shadow-[0_0_18px_-8px_rgb(34_211_238/0.8)] transition-[border-color,box-shadow,color] duration-200 group-hover:border-primary group-hover:text-primary group-hover:shadow-[0_0_22px_-4px_rgb(34_211_238/0.9)]">
+                      <span
+                        className={`flex items-center gap-1.5 rounded-full border bg-bg-raised/95 px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap transition-[border-color,box-shadow,color] duration-200 group-hover:border-primary group-hover:text-primary group-hover:shadow-[0_0_22px_-4px_rgb(34_211_238/0.9)] ${
+                          lit
+                            ? "border-primary text-primary shadow-[0_0_22px_-4px_rgb(34_211_238/0.9)]"
+                            : "border-primary/40 text-fg shadow-[0_0_18px_-8px_rgb(34_211_238/0.8)]"
+                        }`}
+                      >
                         {gestures && <FingersIcon count={i + 1} className="h-4 w-4 text-primary" />}
                         {NAV_ITEMS[i].label}
                       </span>
@@ -7193,17 +7202,18 @@ function ProgressDots({
         <div className="flex items-center gap-1 rounded-full border border-line-strong bg-bg-raised/90 p-1 shadow-[0_8px_30px_-10px_rgb(0_0_0/0.8)]">
           {STAGES.map((s, i) => {
             const Icon = NAV_ITEMS[i].icon;
-            const on = active === i;
+            // During the first-visit tour only the spotlit button is expanded; otherwise the current section is.
+            const on = spotlight >= 0 ? spotlight === i : active === i;
             return (
               <button
                 key={s.id}
                 type="button"
                 onClick={() => onNavigate(i)}
                 aria-label={`Go to ${NAV_ITEMS[i].label}`}
-                aria-current={on ? "step" : undefined}
+                aria-current={active === i ? "step" : undefined}
                 className={`flex h-9 items-center justify-center gap-1.5 rounded-full transition-all duration-300 ${
                   on ? "bg-primary/20 px-3 text-primary" : "w-9 text-fg-soft active:bg-white/10"
-                }`}
+                } ${spotlight === i ? "shadow-[0_0_18px_rgb(34_211_238/0.7)]" : ""}`}
               >
                 <span className="relative flex">
                   <Icon className="h-4 w-4 shrink-0" aria-hidden />
