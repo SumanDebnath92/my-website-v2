@@ -3183,7 +3183,7 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
   const [navSpot, setNavSpot] = useState(-1);
   useEffect(() => {
     if (!introDone) return;
-    const STEP = 900;
+    const STEP = 1500; // a calm pace: each button glows and shows its name long enough to read
     const ids = STAGES.map((_, i) => window.setTimeout(() => setNavSpot(i), 1200 + i * STEP));
     ids.push(window.setTimeout(() => setNavSpot(-1), 1200 + STAGES.length * STEP));
     return () => ids.forEach((id) => window.clearTimeout(id));
@@ -7128,7 +7128,7 @@ function ProgressDots({
                         : "0 0 0 rgba(0,0,0,0)",
                   }}
                   whileHover={{ scale: on ? 1.16 : 1.08 }}
-                  transition={{ type: "spring", stiffness: 300, damping: 22 }}
+                  transition={lit || spotlight >= 0 ? { duration: 0.5, ease: "easeInOut" } : { type: "spring", stiffness: 300, damping: 22 }}
                 >
                   <Icon className="h-[17px] w-[17px]" aria-hidden />
                   {gestures && (
@@ -7169,7 +7169,7 @@ function ProgressDots({
                     // Part of the button and touching the icon (an invisible right padding bridges the gap), so the
                     // pointer can move onto the name without it closing; hovering it glows, clicking it navigates.
                     <span
-                      className={`absolute right-[38px] flex items-center pr-2 transition-all duration-200 ${
+                      className={`absolute right-[38px] flex items-center pr-2 transition-all ${lit ? "duration-500" : "duration-200"} ${
                         lit
                           ? "pointer-events-auto translate-x-0 opacity-100"
                           : "pointer-events-none translate-x-2 opacity-0 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
@@ -7199,6 +7199,20 @@ function ProgressDots({
         aria-label="Sections"
         className="absolute bottom-[max(10px,env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 sm:hidden"
       >
+        <AnimatePresence>
+          {spotlight >= 0 && (
+            <motion.p
+              key="nav-tip"
+              className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 rounded-full border border-primary/40 bg-bg-raised/95 px-3 py-1 text-[11px] whitespace-nowrap text-sky-200"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.35 }}
+            >
+              Tap to jump to any section
+            </motion.p>
+          )}
+        </AnimatePresence>
         <div className="flex items-center gap-1 rounded-full border border-line-strong bg-bg-raised/90 p-1 shadow-[0_8px_30px_-10px_rgb(0_0_0/0.8)]">
           {STAGES.map((s, i) => {
             const Icon = NAV_ITEMS[i].icon;
@@ -7211,7 +7225,7 @@ function ProgressDots({
                 onClick={() => onNavigate(i)}
                 aria-label={`Go to ${NAV_ITEMS[i].label}`}
                 aria-current={active === i ? "step" : undefined}
-                className={`flex h-9 items-center justify-center gap-1.5 rounded-full transition-all duration-300 ${
+                className={`flex h-9 items-center justify-center gap-1.5 rounded-full transition-all duration-500 ${
                   on ? "bg-primary/20 px-3 text-primary" : "w-9 text-fg-soft active:bg-white/10"
                 } ${spotlight === i ? "shadow-[0_0_18px_rgb(34_211_238/0.7)]" : ""}`}
               >
