@@ -3474,7 +3474,14 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
           </main>
         </div>
 
-        <ProgressDots active={index} progress={progress} onNavigate={goTo} pulse={gestureFlash} showLabels={navHint} />
+        <ProgressDots
+          active={index}
+          progress={progress}
+          onNavigate={goTo}
+          pulse={gestureFlash}
+          showLabels={navHint}
+          gestures={gesturesOn}
+        />
         {/* Top-right toolbar: (phones, last page) game button + hand gestures */}
         <div className="absolute top-3 right-3 z-40 flex items-start gap-2 sm:top-4 sm:right-5">
           <AnimatePresence>
@@ -7069,6 +7076,7 @@ function ProgressDots({
   onNavigate,
   pulse,
   showLabels = false,
+  gestures = false,
 }: {
   active: number;
   progress: MotionValue<number>;
@@ -7077,6 +7085,8 @@ function ProgressDots({
   pulse?: GestureConfirm | null;
   /** Briefly show every section's name (first visit), so visitors learn what the icons are. */
   showLabels?: boolean;
+  /** Hand gestures are on: show how many fingers jump to each section. */
+  gestures?: boolean;
 }) {
   const fill = useSpring(progress, { stiffness: 120, damping: 24 });
 
@@ -7117,6 +7127,14 @@ function ProgressDots({
                   transition={{ type: "spring", stiffness: 300, damping: 22 }}
                 >
                   <Icon className="h-[17px] w-[17px]" aria-hidden />
+                  {gestures && (
+                    <span
+                      aria-hidden
+                      className="absolute -top-1 -left-1 flex h-4 w-4 items-center justify-center rounded-full border border-primary/60 bg-bg font-mono text-[9px] leading-none text-primary"
+                    >
+                      {i + 1}
+                    </span>
+                  )}
                 </motion.span>
                 {pulse?.stage === i &&
                   [0, 0.25].map((delay) => (
@@ -7144,15 +7162,20 @@ function ProgressDots({
                       {pulse.label}
                     </motion.span>
                   ) : (
+                    // Part of the button and touching the icon (an invisible right padding bridges the gap), so the
+                    // pointer can move onto the name without it closing; hovering it glows, clicking it navigates.
                     <span
-                      className={`pointer-events-none absolute right-12 flex items-center rounded-full border border-primary/40 bg-bg-raised/95 px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap text-fg shadow-[0_0_18px_-8px_rgb(34_211_238/0.8)] transition-all duration-200 ${
+                      className={`absolute right-[38px] flex items-center pr-2 transition-all duration-200 ${
                         showLabels
-                          ? "translate-x-0 opacity-100"
-                          : "translate-x-2 opacity-0 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
+                          ? "pointer-events-auto translate-x-0 opacity-100"
+                          : "pointer-events-none translate-x-2 opacity-0 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
                       }`}
                       style={showLabels ? { transitionDelay: `${i * 70}ms` } : undefined}
                     >
-                      {NAV_ITEMS[i].label}
+                      <span className="flex items-center gap-1.5 rounded-full border border-primary/40 bg-bg-raised/95 px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap text-fg shadow-[0_0_18px_-8px_rgb(34_211_238/0.8)] transition-[border-color,box-shadow,color] duration-200 group-hover:border-primary group-hover:text-primary group-hover:shadow-[0_0_22px_-4px_rgb(34_211_238/0.9)]">
+                        {gestures && <FingersIcon count={i + 1} className="h-4 w-4 text-primary" />}
+                        {NAV_ITEMS[i].label}
+                      </span>
                     </span>
                   )}
                 </AnimatePresence>
@@ -7182,8 +7205,20 @@ function ProgressDots({
                   on ? "bg-primary/20 px-3 text-primary" : "w-9 text-fg-soft active:bg-white/10"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden />
-                {on && <span className="text-[11.5px] font-medium whitespace-nowrap">{NAV_ITEMS[i].label}</span>}
+                <span className="relative flex">
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden />
+                  {gestures && !on && (
+                    <span aria-hidden className="absolute -top-2 -right-2 font-mono text-[9px] leading-none text-primary">
+                      {i + 1}
+                    </span>
+                  )}
+                </span>
+                {on && (
+                  <span className="flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap">
+                    {gestures && <FingersIcon count={i + 1} className="h-3.5 w-3.5" />}
+                    {NAV_ITEMS[i].label}
+                  </span>
+                )}
               </button>
             );
           })}
