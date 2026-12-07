@@ -3183,7 +3183,7 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
   const [navSpot, setNavSpot] = useState(-1);
   useEffect(() => {
     if (!introDone) return;
-    const STEP = 1500; // a calm pace: each button glows and shows its name long enough to read
+    const STEP = 1100; // a calm pace: each button glows and shows its name long enough to read
     const ids = STAGES.map((_, i) => window.setTimeout(() => setNavSpot(i), 1200 + i * STEP));
     ids.push(window.setTimeout(() => setNavSpot(-1), 1200 + STAGES.length * STEP));
     return () => ids.forEach((id) => window.clearTimeout(id));
@@ -3415,7 +3415,7 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
 
           {/* Left: data & cards */}
           <main
-            className={`pointer-events-none absolute inset-x-0 bottom-[58px] sm:bottom-0 ${mobileBand ? "top-[38svh]" : "top-0"} [perspective:1400px] lg:relative lg:top-0 lg:col-span-7 lg:col-start-1 lg:row-start-1`}
+            className={`pointer-events-none absolute inset-x-0 bottom-0 ${mobileBand ? "top-[38svh]" : "top-0"} [perspective:1400px] lg:relative lg:top-0 lg:col-span-7 lg:col-start-1 lg:row-start-1`}
           >
             <div className="h-full w-full">
               <AnimatePresence mode="wait" custom={dir} initial={false}>
@@ -3444,6 +3444,10 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
                     >
                       <div
                         className={`mx-auto w-full max-w-xl lg:mx-0 lg:max-w-none ${
+                          // Phones: leave room on the right for the section icons wherever they sit over the text
+                          // (pages without the graphics band, or when the gesture window pushes them down).
+                          !mobileBand || gesturesOn ? "max-sm:pr-10" : ""
+                        } ${
                           // Hand gestures on, pages without the graphics band (phones / tablets): only the page heading
                           // makes room for the gesture window in the top-right corner — smaller text, kept clear of it.
                           // The heading is at least as tall as the window, so the text under it always starts below the window
@@ -7088,6 +7092,18 @@ function ProgressDots({
   gestures?: boolean;
 }) {
   const fill = useSpring(progress, { stiffness: 120, damping: 24 });
+  // Phones: after a jump, show the new section's name beside its icon for a moment.
+  const [flashName, setFlashName] = useState(-1);
+  const firstActive = useRef(true);
+  useEffect(() => {
+    if (firstActive.current) {
+      firstActive.current = false;
+      return;
+    }
+    setFlashName(active);
+    const id = window.setTimeout(() => setFlashName(-1), 1800);
+    return () => window.clearTimeout(id);
+  }, [active]);
 
   return (
     <>
@@ -7194,59 +7210,73 @@ function ProgressDots({
         </div>
       </nav>
 
-      {/* Phones: the same icons as a small bar at the bottom; the current section shows its name. */}
+      {/* Phones: the same icons as a column on the right edge, just under the Gestures toggle. On pages 1–3 it sits
+          in the graphics area beside the picture; on pages 4–5 (and with the gestures window open) the text panel
+          leaves room for it. A name pops out to the left during the first-visit tour and briefly after each jump. */}
       <nav
         aria-label="Sections"
-        className="absolute bottom-[max(10px,env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 sm:hidden"
+        className={`absolute right-1.5 z-40 transition-[top] duration-500 sm:hidden ${gestures ? "top-[178px]" : "top-[60px]"}`}
       >
-        <AnimatePresence>
-          {spotlight >= 0 && (
-            <motion.p
-              key="nav-tip"
-              className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 rounded-full border border-primary/40 bg-bg-raised/95 px-3 py-1 text-[11px] whitespace-nowrap text-sky-200"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              transition={{ duration: 0.35 }}
-            >
-              Tap to jump to any section
-            </motion.p>
-          )}
-        </AnimatePresence>
-        <div className="flex items-center gap-1 rounded-full border border-line-strong bg-bg-raised/90 p-1 shadow-[0_8px_30px_-10px_rgb(0_0_0/0.8)]">
+        <div className="flex flex-col items-center gap-1.5">
           {STAGES.map((s, i) => {
             const Icon = NAV_ITEMS[i].icon;
-            // During the first-visit tour only the spotlit button is expanded; otherwise the current section is.
-            const on = spotlight >= 0 ? spotlight === i : active === i;
+            const on = active === i;
+            const lit = spotlight === i;
+            const named = lit || (spotlight < 0 && flashName === i);
             return (
               <button
                 key={s.id}
                 type="button"
                 onClick={() => onNavigate(i)}
                 aria-label={`Go to ${NAV_ITEMS[i].label}`}
-                aria-current={active === i ? "step" : undefined}
-                className={`flex h-9 items-center justify-center gap-1.5 rounded-full transition-all duration-500 ${
-                  on ? "bg-primary/20 px-3 text-primary" : "w-9 text-fg-soft active:bg-white/10"
-                } ${spotlight === i ? "shadow-[0_0_18px_rgb(34_211_238/0.7)]" : ""}`}
+                aria-current={on ? "step" : undefined}
+                className="relative flex h-9 w-9 items-center justify-center"
               >
-                <span className="relative flex">
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden />
-                  {gestures && !on && (
-                    <span aria-hidden className="absolute -top-2 -right-2 font-mono text-[9px] leading-none text-primary">
+                <span
+                  className={`relative flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-500 ${
+                    on || lit
+                      ? "border-primary/70 bg-[#0b2230] text-primary"
+                      : i < active
+                        ? "border-secondary/40 bg-bg-raised text-secondary"
+                        : "border-line-strong bg-bg-raised text-fg-soft"
+                  } ${lit ? "scale-110 shadow-[0_0_22px_rgb(34_211_238/0.8)]" : on ? "shadow-[0_0_14px_rgb(34_211_238/0.5)]" : ""}`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden />
+                  {gestures && (
+                    <span
+                      aria-hidden
+                      className="absolute -top-1 -left-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-primary/60 bg-bg font-mono text-[8px] leading-none text-primary"
+                    >
                       {i + 1}
                     </span>
                   )}
                 </span>
-                {on && (
-                  <span className="flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap">
-                    {gestures && <FingersIcon count={i + 1} className="h-3.5 w-3.5" />}
-                    {NAV_ITEMS[i].label}
-                  </span>
-                )}
+                <span
+                  className={`pointer-events-none absolute right-11 flex items-center gap-1 rounded-full border border-primary/60 bg-bg-raised px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap text-primary shadow-[0_0_16px_-4px_rgb(34_211_238/0.8)] transition-all duration-300 ${
+                    named ? "translate-x-0 opacity-100" : "translate-x-2 opacity-0"
+                  }`}
+                >
+                  {gestures && <FingersIcon count={i + 1} className="h-3.5 w-3.5" />}
+                  {NAV_ITEMS[i].label}
+                </span>
               </button>
             );
           })}
         </div>
+        <AnimatePresence>
+          {spotlight >= 0 && (
+            <motion.p
+              key="nav-tip"
+              className="absolute top-full right-0 mt-2 rounded-full border border-primary/40 bg-bg-raised px-2.5 py-1 text-[10.5px] whitespace-nowrap text-sky-200"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.35 }}
+            >
+              Tap to jump to any section
+            </motion.p>
+          )}
+        </AnimatePresence>
       </nav>
       <motion.div
         aria-hidden
