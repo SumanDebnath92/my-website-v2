@@ -7113,7 +7113,8 @@ function ProgressDots({
   gestures?: boolean;
 }) {
   const fill = useSpring(progress, { stiffness: 120, damping: 24 });
-  // Phones: after a jump, show the new section's name beside its icon for a moment.
+  // After any page change (scroll, swipe, keys, a click or a gesture), show the new section's name beside its icon
+  // for a moment — the same pill as on hover, on desktop and on phones.
   const [flashName, setFlashName] = useState(-1);
   const firstActive = useRef(true);
   useEffect(() => {
@@ -7139,6 +7140,7 @@ function ProgressDots({
             const on = active === i;
             const done = i < active;
             const lit = spotlight === i;
+            const named = lit || (spotlight < 0 && flashName === i);
             return (
               <button
                 key={s.id}
@@ -7197,8 +7199,8 @@ function ProgressDots({
                     // Part of the button and touching the icon (an invisible right padding bridges the gap), so the
                     // pointer can move onto the name without it closing; hovering it glows, clicking it navigates.
                     <span
-                      className={`absolute right-[38px] flex items-center pr-2 transition-all ${lit ? "duration-500" : "duration-200"} ${
-                        lit
+                      className={`absolute right-[38px] flex items-center pr-2 transition-all ${named ? "duration-500" : "duration-200"} ${
+                        named
                           ? "pointer-events-auto translate-x-0 opacity-100"
                           : "pointer-events-none translate-x-2 opacity-0 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
                       }`}
