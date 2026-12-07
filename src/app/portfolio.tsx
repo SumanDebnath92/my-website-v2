@@ -3188,19 +3188,33 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
     ids.push(window.setTimeout(() => setNavSpot(-1), 1200 + STAGES.length * STEP));
     return () => ids.forEach((id) => window.clearTimeout(id));
   }, [introDone]);
+  // Someone who has used hand gestures (now or on an earlier visit) never needs the tutorial popup again,
+  // even after switching gestures off to carry on with the mouse or touch.
   const gesturesOnRef = useRef(gesturesOn);
+  const gesturesUsed = useRef(false);
   useEffect(() => {
     gesturesOnRef.current = gesturesOn;
+    if (gesturesOn) {
+      gesturesUsed.current = true;
+      try {
+        localStorage.setItem("gestures-used", "1");
+      } catch {}
+    }
   }, [gesturesOn]);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("gestures-used")) gesturesUsed.current = true;
+    } catch {}
+  }, []);
   const popupShown = useRef(false);
   const popupTimer = useRef(0);
   useEffect(() => {
-    if (!introDone || popupShown.current || index === 0 || gesturesOn) return;
+    if (!introDone || popupShown.current || index === 0 || gesturesOn || gesturesUsed.current) return;
     popupShown.current = true;
     // After the page change has played out. Not cancelled if the visitor keeps scrolling: it still appears once.
     // Not when hand gestures are already on: the visitor has found them, no need to offer them.
     popupTimer.current = window.setTimeout(() => {
-      if (!gesturesOnRef.current) setGestureIntro(true);
+      if (!gesturesOnRef.current && !gesturesUsed.current) setGestureIntro(true);
     }, 3200);
   }, [introDone, index, gesturesOn]);
   useEffect(() => () => window.clearTimeout(popupTimer.current), []);
