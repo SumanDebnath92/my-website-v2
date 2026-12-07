@@ -3446,7 +3446,7 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
                         className={`mx-auto w-full max-w-xl lg:mx-0 lg:max-w-none ${
                           // Phones: leave room on the right for the section icons wherever they sit over the text
                           // (pages without the graphics band, or when the gesture window pushes them down).
-                          !mobileBand || gesturesOn ? "max-sm:pr-10" : ""
+                          !mobileBand && !gesturesOn ? "max-sm:pr-10" : ""
                         } ${
                           // Hand gestures on, pages without the graphics band (phones / tablets): only the page heading
                           // makes room for the gesture window in the top-right corner — smaller text, kept clear of it.
@@ -7211,13 +7211,14 @@ function ProgressDots({
       </nav>
 
       {/* Phones: the same icons as a column on the right edge, just under the Gestures toggle. On pages 1–3 it sits
-          in the graphics area beside the picture; on pages 4–5 (and with the gestures window open) the text panel
-          leaves room for it. A name pops out to the left during the first-visit tour and briefly after each jump. */}
+          in the graphics area beside the picture; on pages 4–5 the text panel leaves room for it. With hand gestures
+          on it becomes a small row in the top-left corner instead. A name pops out to the left during the first-visit tour and briefly after each jump. */}
       <nav
         aria-label="Sections"
-        className={`absolute right-1.5 z-40 transition-[top] duration-500 sm:hidden ${gestures ? "top-[178px]" : "top-[60px]"}`}
+        className={`absolute z-40 sm:hidden ${gestures ? "top-3 left-3" : "top-[60px] right-1.5"}`}
       >
-        <div className="flex flex-col items-center gap-1.5">
+        {/* Gestures on: the gesture window takes the top-right corner, so the icons shrink into a small row top-left. */}
+        <div className={`flex items-center ${gestures ? "flex-row gap-1" : "flex-col gap-1.5"}`}>
           {STAGES.map((s, i) => {
             const Icon = NAV_ITEMS[i].icon;
             const on = active === i;
@@ -7230,10 +7231,12 @@ function ProgressDots({
                 onClick={() => onNavigate(i)}
                 aria-label={`Go to ${NAV_ITEMS[i].label}`}
                 aria-current={on ? "step" : undefined}
-                className="relative flex h-9 w-9 items-center justify-center"
+                className={`relative flex items-center justify-center ${gestures ? "h-7 w-7" : "h-9 w-9"}`}
               >
                 <span
-                  className={`relative flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-500 ${
+                  className={`relative flex items-center justify-center rounded-full border transition-all duration-500 ${
+                    gestures ? "h-7 w-7" : "h-9 w-9"
+                  } ${
                     on || lit
                       ? "border-primary/70 bg-[#0b2230] text-primary"
                       : i < active
@@ -7241,20 +7244,20 @@ function ProgressDots({
                         : "border-line-strong bg-bg-raised text-fg-soft"
                   } ${lit ? "scale-110 shadow-[0_0_22px_rgb(34_211_238/0.8)]" : on ? "shadow-[0_0_14px_rgb(34_211_238/0.5)]" : ""}`}
                 >
-                  <Icon className="h-4 w-4" aria-hidden />
+                  <Icon className={gestures ? "h-3.5 w-3.5" : "h-4 w-4"} aria-hidden />
                   {gestures && (
                     <span
                       aria-hidden
-                      className="absolute -top-1 -left-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-primary/60 bg-bg font-mono text-[8px] leading-none text-primary"
+                      className="absolute -top-1 -right-1 flex h-3 w-3 items-center justify-center rounded-full border border-primary/60 bg-bg font-mono text-[7px] leading-none text-primary"
                     >
                       {i + 1}
                     </span>
                   )}
                 </span>
                 <span
-                  className={`pointer-events-none absolute right-11 flex items-center gap-1 rounded-full border border-primary/60 bg-bg-raised px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap text-primary shadow-[0_0_16px_-4px_rgb(34_211_238/0.8)] transition-all duration-300 ${
-                    named ? "translate-x-0 opacity-100" : "translate-x-2 opacity-0"
-                  }`}
+                  className={`pointer-events-none absolute flex items-center gap-1 rounded-full border border-primary/60 bg-bg-raised px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap text-primary shadow-[0_0_16px_-4px_rgb(34_211_238/0.8)] transition-all duration-300 ${
+                    gestures ? "top-9 left-0" : "right-11"
+                  } ${named ? "translate-x-0 translate-y-0 opacity-100" : gestures ? "-translate-y-1 opacity-0" : "translate-x-2 opacity-0"}`}
                 >
                   {gestures && <FingersIcon count={i + 1} className="h-3.5 w-3.5" />}
                   {NAV_ITEMS[i].label}
@@ -7267,7 +7270,7 @@ function ProgressDots({
           {spotlight >= 0 && (
             <motion.p
               key="nav-tip"
-              className="absolute top-full right-0 mt-2 rounded-full border border-primary/40 bg-bg-raised px-2.5 py-1 text-[10.5px] whitespace-nowrap text-sky-200"
+              className={`absolute top-full rounded-full border border-primary/40 bg-bg-raised px-2.5 py-1 text-[10.5px] whitespace-nowrap text-sky-200 ${gestures ? "left-0 mt-10" : "right-0 mt-2"}`}
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
