@@ -3188,14 +3188,21 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
     ids.push(window.setTimeout(() => setNavSpot(-1), 1200 + STAGES.length * STEP));
     return () => ids.forEach((id) => window.clearTimeout(id));
   }, [introDone]);
+  const gesturesOnRef = useRef(gesturesOn);
+  useEffect(() => {
+    gesturesOnRef.current = gesturesOn;
+  }, [gesturesOn]);
   const popupShown = useRef(false);
   const popupTimer = useRef(0);
   useEffect(() => {
-    if (!introDone || popupShown.current || index === 0) return;
+    if (!introDone || popupShown.current || index === 0 || gesturesOn) return;
     popupShown.current = true;
     // After the page change has played out. Not cancelled if the visitor keeps scrolling: it still appears once.
-    popupTimer.current = window.setTimeout(() => setGestureIntro(true), 3200);
-  }, [introDone, index]);
+    // Not when hand gestures are already on: the visitor has found them, no need to offer them.
+    popupTimer.current = window.setTimeout(() => {
+      if (!gesturesOnRef.current) setGestureIntro(true);
+    }, 3200);
+  }, [introDone, index, gesturesOn]);
   useEffect(() => () => window.clearTimeout(popupTimer.current), []);
   // After "Let's do it": a short animated guide to navigating with the hand.
   const [guideOpen, setGuideOpen] = useState(false);
@@ -7245,14 +7252,6 @@ function ProgressDots({
                   } ${lit ? "scale-110 shadow-[0_0_22px_rgb(34_211_238/0.8)]" : on ? "shadow-[0_0_14px_rgb(34_211_238/0.5)]" : ""}`}
                 >
                   <Icon className={gestures ? "h-3.5 w-3.5" : "h-4 w-4"} aria-hidden />
-                  {gestures && (
-                    <span
-                      aria-hidden
-                      className="absolute -top-1 -right-1 flex h-3 w-3 items-center justify-center rounded-full border border-primary/60 bg-bg font-mono text-[7px] leading-none text-primary"
-                    >
-                      {i + 1}
-                    </span>
-                  )}
                 </span>
                 <span
                   className={`pointer-events-none absolute flex items-center gap-1 rounded-full border border-primary/60 bg-bg-raised px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap text-primary shadow-[0_0_16px_-4px_rgb(34_211_238/0.8)] transition-all duration-300 ${
