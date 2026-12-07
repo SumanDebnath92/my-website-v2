@@ -3167,6 +3167,72 @@ export default function Home({ variant = "default" }: { variant?: Variant }) {
     };
   }, [index, goTo]);
 
+  // Reverse loop: scrolling up past the top of the first page jumps straight to the last page — the mirror of the
+  // loop above (same pause-then-scroll rule, same instant jump, momentum swallowed).
+  useEffect(() => {
+    if (index !== 0) return;
+    let lastWheel = 0;
+    let pushAtStart = 0; // upward scroll accumulated while already at the very top (one continuous gesture)
+    let lockUntil = performance.now() + 700; // ignore the momentum that brought us here
+    let touchY = 0;
+    let touchAtStart = false; // the swipe began at the very top
+    const panel = () => document.getElementById("stage-scroll");
+    const atStart = () => {
+      const sc = panel();
+      const panelTop = !sc || sc.scrollTop <= 3;
+      return panelTop && window.scrollY <= 4;
+    };
+    const wrap = () => {
+      lockUntil = performance.now() + 1100;
+      pushAtStart = 0;
+      startWrapSettle();
+      goTo(STAGE_COUNT - 1, true);
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (intro.running || document.querySelector('[role="dialog"][aria-modal="true"]')) return; // intro / popup
+      const now = performance.now();
+      const gap = now - lastWheel;
+      lastWheel = now;
+      if (e.deltaY >= 0 || now < lockUntil || !atStart()) {
+        pushAtStart = 0;
+        return;
+      }
+      pushAtStart = gap > 180 ? 0 : pushAtStart + Math.abs(e.deltaY);
+      if (gap > 180 || pushAtStart > 600) {
+        e.preventDefault();
+        e.stopPropagation();
+        wrap();
+      }
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      touchY = e.touches[0].clientY;
+      touchAtStart = atStart();
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (intro.running || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (performance.now() < lockUntil || !touchAtStart || !atStart()) return;
+      if (e.changedTouches[0].clientY - touchY > 60) wrap();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (intro.running || !["ArrowUp", "PageUp"].includes(e.key)) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(el.tagName))) return;
+      if (performance.now() < lockUntil || !atStart()) return;
+      e.preventDefault();
+      wrap();
+    };
+    window.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("wheel", onWheel, { capture: true });
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [index, goTo]);
+
   // Hand-gesture navigation: invite on load, toggle anytime from the header.
   const [gesturesOn, setGesturesOn] = useState(false);
   const [targetMode, setTargetMode] = useState(false);
